@@ -71,7 +71,8 @@ const steps: Step[] = [
 
       const errs: string[] = [];
       if (!(passRate >= 90)) errs.push(`约束满足率 ${passRate}% < 90%`);
-      if (!(halluc <= 10)) errs.push(`幻觉率 ${halluc}% > 10%`);
+      if (halluc < 0) errs.push("未找到有效的幻觉率指标");
+      else if (halluc > 10) errs.push(`幻觉率 ${halluc}% > 10%`);
       if (!(resilience >= 95)) errs.push(`韧性分 ${resilience}% < 95%`);
       if (changedCount <= 0) errs.push(`改动节点数 ${changedCount} <= 0`);
       if (!blockedLine) errs.push("未找到 book_ticket 拦截记录");
