@@ -1,18 +1,25 @@
 /** 扰动重规划结果：摘要 + 重规划后行程 + 可折叠基线对比 */
 import { useState } from "react";
 import type { ItineraryView } from "../api";
+import { exportItineraryText, replanTextExportBlock } from "../export-utils";
 import ItineraryTimeline from "./ItineraryTimeline";
 
 export default function ReplanPanel({
   detail,
   base,
   replanned,
+  startDate,
+  city,
 }: {
   detail: any;
   base: ItineraryView | null;
   replanned: ItineraryView;
+  startDate: string;
+  city: string;
 }) {
   const [showBase, setShowBase] = useState(false);
+  const blocked = replanTextExportBlock(replanned, detail);
+  const title = city && city !== "未选择城市" ? `${city} · 途稳重规划行程` : "途稳重规划行程";
   return (
     <div className="fade-up" style={{ marginTop: 8 }}>
       <div className="section-title">
@@ -34,6 +41,20 @@ export default function ReplanPanel({
       </div>
 
       <ItineraryTimeline title="重规划后行程" itinerary={replanned} />
+
+      <div className="export-bar">
+        <button
+          type="button"
+          className="btn-ghost export-btn"
+          disabled={Boolean(blocked)}
+          onClick={() => {
+            if (!blocked) exportItineraryText(replanned, startDate, title);
+          }}
+        >
+          下载重规划行程单
+        </button>
+        {blocked && <span className="export-hint">{blocked}</span>}
+      </div>
 
       {base && (
         <div style={{ marginTop: 12 }}>

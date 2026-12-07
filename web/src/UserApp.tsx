@@ -1059,6 +1059,8 @@ export default function UserApp({
                     detail={replanDetail}
                     base={itinerary}
                     replanned={replanItinerary}
+                    startDate={startDate}
+                    city={cityLabel}
                   />
                 )}
 

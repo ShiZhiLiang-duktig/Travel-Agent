@@ -49,6 +49,17 @@ function activeItems(itinerary: ItineraryView) {
     .sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
 }
 
+/** 只有约束通过且明确无需审批的重规划，才可当作行程导出。 */
+export function replanTextExportBlock(
+  itinerary: ItineraryView,
+  status: { post_pass?: boolean; need_approval?: boolean },
+): string {
+  if (status.post_pass !== true) return "重规划未通过约束校验，暂不能下载";
+  if (status.need_approval === true) return "重规划待审批，暂不能下载";
+  if (status.need_approval !== false) return "审批状态未确认，暂不能下载";
+  return itinerary.items.some((item) => !item.is_backup) ? "" : "没有可下载的正式行程";
+}
+
 /** 生成离线行程单；未选日期时只标天数，不猜具体日期。 */
 export function formatItineraryText(
   itinerary: ItineraryView,

@@ -7,6 +7,7 @@ import {
   exportItineraryIcs,
   exportItineraryText,
   formatItineraryText,
+  replanTextExportBlock,
 } from "../web/src/export-utils.js";
 
 function stop(day: number, start: string, poi: string, is_backup = false): ItineraryItemView {
@@ -79,4 +80,14 @@ test("下载触发中文 TXT，原有 ICS 下载仍然可用", async () => {
   } finally {
     Reflect.deleteProperty(globalThis, "document");
   }
+});
+
+test("只允许导出约束通过、明确无需审批且有正式站点的重规划", () => {
+  const valid = { post_pass: true, need_approval: false };
+  const trip = itinerary(stop(1, "10:00", "室内替代点"));
+  assert.equal(replanTextExportBlock(trip, valid), "");
+  assert.match(replanTextExportBlock(trip, { ...valid, post_pass: false }), /未通过约束/);
+  assert.match(replanTextExportBlock(trip, { ...valid, need_approval: true }), /待审批/);
+  assert.match(replanTextExportBlock(trip, { post_pass: true }), /状态未确认/);
+  assert.match(replanTextExportBlock(itinerary(stop(1, "10:00", "备用站点", true)), valid), /没有可下载/);
 });
