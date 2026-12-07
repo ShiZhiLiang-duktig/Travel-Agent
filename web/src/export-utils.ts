@@ -1,6 +1,5 @@
 /**
- * 行程导出工具（零依赖）：手写 iCalendar 2.0，
- * 导入手机 / 电脑日历后即可按天查看与提醒。
+ * 行程导出工具（零依赖）：iCalendar 2.0 与离线纯文本。
  */
 import type { ItineraryView } from "./api";
 
@@ -48,6 +47,44 @@ function activeItems(itinerary: ItineraryView) {
     .filter((i) => !i.is_backup)
     .slice()
     .sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
+}
+
+/** 生成离线行程单；未选日期时只标天数，不猜具体日期。 */
+export function formatItineraryText(
+  itinerary: ItineraryView,
+  startDate: string,
+  tripName = "途稳行程",
+): string | null {
+  const items = activeItems(itinerary);
+  if (!items.length) return null;
+
+  const lines = [tripName];
+  let day: number | undefined;
+  for (const item of items) {
+    if (day !== item.day) {
+      day = item.day;
+      const date = startDate ? ` · ${addDaysStr(startDate, day - 1)}` : "";
+      lines.push("", `第 ${day} 天${date}`);
+    }
+
+    lines.push(
+      `${item.start}–${item.end}  ${item.poi}`,
+      `  步行 ${item.walking_min} 分钟 · 台阶 ${item.stairs} 级 · 费用 ¥${item.cost}`,
+    );
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+
+export function exportItineraryText(
+  itinerary: ItineraryView,
+  startDate: string,
+  tripName = "途稳行程",
+): boolean {
+  const text = formatItineraryText(itinerary, startDate, tripName);
+  if (text === null) return false;
+  // 写入 UTF-8 BOM，让不按 UTF-8 打开纯文本的编辑器也能识别中文。
+  downloadFile(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), tripName, "txt");
+  return true;
 }
 
 /**
@@ -105,10 +142,14 @@ export function exportItineraryIcs(
   const blob = new Blob([lines.join("\r\n")], {
     type: "text/calendar;charset=utf-8",
   });
+  downloadFile(blob, tripName, "ics");
+}
+
+function downloadFile(blob: Blob, tripName: string, extension: "ics" | "txt"): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${tripName.replace(/[\\/:*?"<>|]/g, "_")}.ics`;
+  a.download = `${tripName.replace(/[\\/:*?"<>|]/g, "_")}.${extension}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -1,11 +1,11 @@
 /**
- * 行程导出操作条：一个「导出日历」+ 一个「分享链接」。
+ * 行程导出操作条：导出日历、离线行程单或生成分享链接。
  * AI 生成行程与手动路线行程共用，放在时间线下方。
  */
 import { useState } from "react";
 import type { ItineraryView } from "../api";
 import { createShare } from "../api";
-import { exportItineraryIcs } from "../export-utils";
+import { exportItineraryIcs, exportItineraryText } from "../export-utils";
 
 interface Props {
   itinerary: ItineraryView;
@@ -59,6 +59,16 @@ export default function ExportBar({ itinerary, startDate, city }: Props) {
         }}
       >
         📅 导出日历
+      </button>
+      <button
+        type="button"
+        className="btn-ghost export-btn"
+        onClick={() => {
+          const exported = exportItineraryText(itinerary, startDate, tripName);
+          setHint(exported ? "已导出离线行程单（.txt），可存到手机或发给家人" : "没有可导出的正式行程");
+        }}
+      >
+        下载离线行程单
       </button>
       <button
         type="button"
