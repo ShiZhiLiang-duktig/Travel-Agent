@@ -1,7 +1,7 @@
 /**
  * 行程导出工具（零依赖）：iCalendar 2.0 与离线纯文本。
  */
-import type { ItineraryView } from "./api";
+import type { IntercityLeg, IntercityLegs, ItineraryView } from "./api";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -60,28 +60,43 @@ export function replanTextExportBlock(
   return itinerary.items.some((item) => !item.is_backup) ? "" : "没有可下载的正式行程";
 }
 
+function formatTransportText(direction: "去程" | "返程", leg: IntercityLeg): string {
+  return `${direction}（估算）：${leg.label} · ${leg.from} → ${leg.to} · 约 ${leg.hours} 小时 · ¥${leg.cost}/人`;
+}
+
 /** 生成离线行程单；未选日期时只标天数，不猜具体日期。 */
 export function formatItineraryText(
   itinerary: ItineraryView,
   startDate: string,
   tripName = "途稳行程",
+  intercity?: IntercityLegs,
 ): string | null {
   const items = activeItems(itinerary);
   if (!items.length) return null;
 
-  const lines = [tripName];
-  let day: number | undefined;
+  const byDay = new Map<number, typeof items>();
   for (const item of items) {
-    if (day !== item.day) {
-      day = item.day;
-      const date = startDate ? ` · ${addDaysStr(startDate, day - 1)}` : "";
-      lines.push("", `第 ${day} 天${date}`);
+    if (!byDay.has(item.day)) byDay.set(item.day, []);
+    byDay.get(item.day)!.push(item);
+  }
+  if (intercity) {
+    for (const leg of [intercity.outbound, intercity.inbound]) {
+      if (!byDay.has(leg.day)) byDay.set(leg.day, []);
     }
+  }
 
-    lines.push(
-      `${item.start}–${item.end}  ${item.poi}`,
-      `  步行 ${item.walking_min} 分钟 · 台阶 ${item.stairs} 级 · 费用 ¥${item.cost}`,
-    );
+  const lines = [tripName];
+  for (const [day, stops] of [...byDay].sort(([a], [b]) => a - b)) {
+    const date = startDate ? ` · ${addDaysStr(startDate, day - 1)}` : "";
+    lines.push("", `第 ${day} 天${date}`);
+    if (intercity?.outbound.day === day) lines.push(formatTransportText("去程", intercity.outbound));
+    for (const item of stops) {
+      lines.push(
+        `${item.start}–${item.end}  ${item.poi}`,
+        `  步行 ${item.walking_min} 分钟 · 台阶 ${item.stairs} 级 · 费用 ¥${item.cost}`,
+      );
+    }
+    if (intercity?.inbound.day === day) lines.push(formatTransportText("返程", intercity.inbound));
   }
   return lines.join("\r\n") + "\r\n";
 }
@@ -90,8 +105,9 @@ export function exportItineraryText(
   itinerary: ItineraryView,
   startDate: string,
   tripName = "途稳行程",
+  intercity?: IntercityLegs,
 ): boolean {
-  const text = formatItineraryText(itinerary, startDate, tripName);
+  const text = formatItineraryText(itinerary, startDate, tripName, intercity);
   if (text === null) return false;
   // 写入 UTF-8 BOM，让不按 UTF-8 打开纯文本的编辑器也能识别中文。
   downloadFile(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), tripName, "txt");

@@ -3,7 +3,7 @@
  * AI 生成行程与手动路线行程共用，放在时间线下方。
  */
 import { useState } from "react";
-import type { ItineraryView } from "../api";
+import type { IntercityLegs, ItineraryView } from "../api";
 import { createShare } from "../api";
 import { exportItineraryIcs, exportItineraryText } from "../export-utils";
 
@@ -13,9 +13,10 @@ interface Props {
   startDate: string;
   /** 城市名，用作日历标题 */
   city: string;
+  intercity?: IntercityLegs;
 }
 
-export default function ExportBar({ itinerary, startDate, city }: Props) {
+export default function ExportBar({ itinerary, startDate, city, intercity }: Props) {
   const [hint, setHint] = useState("");
   /** 生成的只读分享链接（生成后展示可复制的输入框） */
   const [shareUrl, setShareUrl] = useState("");
@@ -64,7 +65,7 @@ export default function ExportBar({ itinerary, startDate, city }: Props) {
         type="button"
         className="btn-ghost export-btn"
         onClick={() => {
-          const exported = exportItineraryText(itinerary, startDate, tripName);
+          const exported = exportItineraryText(itinerary, startDate, tripName, intercity);
           setHint(exported ? "已导出离线行程单（.txt），可存到手机或发给家人" : "没有可导出的正式行程");
         }}
       >

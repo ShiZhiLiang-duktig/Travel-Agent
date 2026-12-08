@@ -1050,7 +1050,7 @@ export default function UserApp({
                       budget={prefs.budget}
                       travelers={travelerCount}
                     />
-                    <ExportBar itinerary={itinerary} startDate={startDate} city={cityLabel} />
+                    <ExportBar itinerary={itinerary} startDate={startDate} city={cityLabel} intercity={intercityLegs} />
                   </>
                 )}
 
@@ -1134,7 +1134,7 @@ export default function UserApp({
                       budget={prefs.budget}
                       travelers={travelerCount}
                     />
-                    <ExportBar itinerary={manualItinerary} startDate={startDate} city={cityLabel} />
+                    <ExportBar itinerary={manualItinerary} startDate={startDate} city={cityLabel} intercity={intercityLegs} />
                   </>
                 )}
               </>
