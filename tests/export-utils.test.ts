@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { resolveObjectURL } from "node:buffer";
 import { test } from "node:test";
 
-import type { IntercityLegs, ItineraryItemView, ItineraryView } from "../web/src/api.js";
+import type { IntercityLegs, ItineraryItemView, ItineraryView, TransportPlan } from "../web/src/api.js";
 import {
   exportItineraryIcs,
   exportItineraryText,
   formatItineraryText,
   replanTextExportBlock,
 } from "../web/src/export-utils.js";
+import { buildIntercityLegs, manualTransportEndpoints, routeQuoteKey } from "../web/src/intercity.js";
 
 function stop(day: number, start: string, poi: string, is_backup = false): ItineraryItemView {
   return {
@@ -118,9 +119,40 @@ test("同日往返：估算去程在景点前、返程在景点后，注明每�
 test("首尾日没有景点时仍保留交通及各自日期", () => {
   const trip = itinerary(stop(2, "10:00", "苏州博物馆"));
   const txt = formatItineraryText(trip, "2026-12-30", "苏州三日游", {
-    ...roundTrip, inbound: { ...roundTrip.inbound, day: 3 },
+    ...roundTrip, inbound: { ...roundTrip.inbound!, day: 3 },
   })!;
   assert.match(txt, /第 1 天 · 2026-12-30\r\n去程（估算）/);
   assert.match(txt, /第 2 天 · 2026-12-31\r\n10:00–16:00  苏州博物馆/);
   assert.match(txt, /第 3 天 · 2027-01-01\r\n返程（估算）/);
+});
+
+function quote(from: string, to: string, cost: number, hours: number): TransportPlan {
+  return {
+    from, to, distance_km: 100, recommended: "train", summary: "",
+    options: [{ ...train, hours, cost, note: "" }],
+    availability: {} as TransportPlan["availability"],
+  };
+}
+
+test("手动路线不依赖 AI 城市，往返各用自己的报价", () => {
+  const { first, last } = manualTransportEndpoints([{ city: " 苏州 " }, { city: "杭州" }]);
+  const legs = buildIntercityLegs("上海", first, last, 3, "train",
+    quote("上海", "苏州", 39, 0.5), quote("杭州", "上海", 76, 1.1));
+  assert.equal(legs?.outbound.cost, 39);
+  assert.equal(legs?.inbound?.cost, 76);
+  assert.match(formatItineraryText(itinerary(stop(2, "10:00", "博物馆")), "", undefined, legs)!,
+    /去程（估算）：高铁 · 上海 → 苏州 · 约 0.5 小时 · ¥39\/人[\s\S]+返程（估算）：高铁 · 杭州 → 上海 · 约 1.1 小时 · ¥76\/人/);
+});
+
+test("路线重排、日期变更或缺少回程报价时不复用旧估算", () => {
+  const go = quote("上海", "苏州", 39, 0.5);
+  const oldBack = quote("杭州", "上海", 76, 1.1);
+  const legs = buildIntercityLegs("上海", "苏州", "南京", 3, "train", go, oldBack);
+  assert.equal(legs?.inbound?.cost, null);
+  assert.match(formatItineraryText(itinerary(stop(1, "10:00", "博物馆")), "", undefined, legs)!,
+    /返程：南京 → 上海 · 暂无估算/);
+  assert.equal(buildIntercityLegs("上海", "杭州", "苏州", 3, "train", go, oldBack), undefined);
+  assert.notEqual(routeQuoteKey("杭州", "上海", "2026-12-10"), routeQuoteKey("杭州", "上海", "2026-12-11"));
+  assert.notEqual(routeQuoteKey("杭州", "上海", "2026-12-10"), routeQuoteKey("南京", "上海", "2026-12-10"));
+  assert.deepEqual(manualTransportEndpoints([{ city: "苏州" }, {}, {}]), { first: "苏州", last: "" });
 });

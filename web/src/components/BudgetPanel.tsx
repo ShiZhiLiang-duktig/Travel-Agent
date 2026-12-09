@@ -35,6 +35,7 @@ export default function BudgetPanel({
   budget?: number;
   travelers?: number;
 }) {
+  const missingReturn = intercity?.inbound?.cost === null;
   const data = useMemo(() => {
     const cat = new Map<string, string>();
     pois?.forEach((p) => cat.set(p.name, p.category || ""));
@@ -48,7 +49,7 @@ export default function BudgetPanel({
     });
     const n = Math.max(1, travelers);
     const icCost = intercity
-      ? (Number(intercity.outbound.cost) + Number(intercity.inbound.cost)) * n
+      ? ((intercity.outbound.cost ?? 0) + (intercity.inbound?.cost ?? 0)) * n
       : 0;
     if (icCost > 0) totals.set("城际交通", (totals.get("城际交通") || 0) + icCost);
     const spend = itemsCost + icCost;
@@ -73,23 +74,23 @@ export default function BudgetPanel({
         <span className="accent-bar" />
         <h3>预算明细</h3>
         <span className="meta">
-          <span className="pill">人均约 ¥{data.perPerson}</span>
-          {budget ? (
+          <span className="pill">{missingReturn ? "已知人均约" : "人均约"} ¥{data.perPerson}</span>
+          {budget && !missingReturn ? (
             <span className={`pill ${over > 0 ? "pill-danger" : "green"}`}>
               {over > 0 ? `超预算 ¥${over}` : `预算内剩 ¥${-over}`}
             </span>
           ) : (
-            <span className="pill">未设预算</span>
+            <span className="pill">{missingReturn ? "返程费用待估算" : "未设预算"}</span>
           )}
         </span>
       </div>
 
       <div className="budget-total">
         <div>
-          <div className="field-label">预计总花费</div>
+          <div className="field-label">{missingReturn ? "已知费用小计（不含返程）" : "预计总花费"}</div>
           <div className="budget-amount">¥{data.spend.toLocaleString()}</div>
         </div>
-        {budget ? (
+        {budget && !missingReturn ? (
           <div className="budget-budget">
             <div className="field-label">设定预算 ¥{budget.toLocaleString()}</div>
             <div className="budget-track">
@@ -121,7 +122,8 @@ export default function BudgetPanel({
       </div>
       {intercity && (
         <div className="budget-note">
-          含往返城际交通（按所选方式 × {Math.max(1, travelers)} 人估算）；实际票价以购票平台为准。
+          {missingReturn ? "含去程，返程费用未计入" : intercity.inbound ? "含往返城际交通" : "含去程城际交通"}
+          （按所选方式 × {Math.max(1, travelers)} 人估算）；实际票价以购票平台为准。
         </div>
       )}
     </section>

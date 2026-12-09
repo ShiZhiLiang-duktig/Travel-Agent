@@ -13,8 +13,9 @@ function LegRow({ leg }: { leg: IntercityLeg }) {
     <div className="item-seg item-seg-transport">
       <span className="item-seg-line" />
       <span className="item-seg-text">
-        {LEG_ICON[leg.mode] || "🚌"} {leg.label}：{leg.from} → {leg.to} · 约 {leg.hours} 小时 · ¥
-        {leg.cost}/人
+        {LEG_ICON[leg.mode] || "🚌"} {leg.label}：{leg.from} → {leg.to} · {leg.hours === null || leg.cost === null
+          ? "暂无估算"
+          : `约 ${leg.hours} 小时 · ¥${leg.cost}/人`}
         <span className="item-seg-tag">往返交通（估算）</span>
       </span>
     </div>
@@ -75,8 +76,11 @@ export default function ItineraryTimeline({
         if (!map.has(i.day)) map.set(i.day, []);
         map.get(i.day)!.push(i);
       });
+    for (const leg of [intercity?.outbound, intercity?.inbound]) {
+      if (leg && !map.has(leg.day)) map.set(leg.day, []);
+    }
     return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
-  }, [itinerary]);
+  }, [itinerary, intercity]);
 
   return (
     <div className="fade-up">
@@ -179,7 +183,7 @@ export default function ItineraryTimeline({
                   </div>
                 );
               })}
-              {intercity && intercity.inbound.day === day && <LegRow leg={intercity.inbound} />}
+              {intercity?.inbound && intercity.inbound.day === day && <LegRow leg={intercity.inbound} />}
             </div>
           </div>
         );

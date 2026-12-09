@@ -32,7 +32,6 @@ import {
   type WeatherForecast,
   type TransportPlan,
   type TransportMode,
-  type IntercityLegs,
   type DataSource,
   type UserProfile,
 } from "./api";
@@ -47,6 +46,7 @@ import {
   sortItineraryItems,
   summarizeWeather,
 } from "./route-utils";
+import { buildIntercityLegs, manualTransportEndpoints, routeQuoteKey } from "./intercity";
 import type { AuthUser } from "./auth";
 import { transportModeLabel, HOT_SCENIC_BY_CITY } from "./meta";
 import TopBar from "./components/TopBar";
@@ -157,7 +157,8 @@ export default function UserApp({
   const [profileOpen, setProfileOpen] = useState(false);
   const fromCity = profile?.city || "";
 
-  const [transport, setTransport] = useState<TransportPlan | null>(null);
+  const [transportQuote, setTransportQuote] = useState<{ key: string; plan: TransportPlan } | null>(null);
+  const [returnQuote, setReturnQuote] = useState<{ key: string; plan: TransportPlan } | null>(null);
   const [transportMode, setTransportMode] = useState<TransportMode | null>(null);
   const [transportLoading, setTransportLoading] = useState(false);
   const [transportError, setTransportError] = useState("");
@@ -399,7 +400,8 @@ export default function UserApp({
     setError(null);
     setProposal(null);
     setAdjustNotice("");
-    setTransport(null);
+    setTransportQuote(null);
+    setReturnQuote(null);
     setTransportMode(null);
     setTransportError("");
   };
@@ -409,50 +411,55 @@ export default function UserApp({
     () => [...manualStops].sort((a, b) => a.day - b.day || a.order - b.order),
     [manualStops],
   );
-  const manualFirstCity = (orderedManualStops[0]?.city || "").trim() || selectedCities[0] || "";
-  const manualLastCity =
-    ([...orderedManualStops].reverse().find((s) => s.city)?.city || "").trim() ||
-    manualFirstCity;
+  const { first: manualFirstCity, last: manualLastCity } = manualTransportEndpoints(orderedManualStops);
 
   // 城际交通方案：
   //  - AI 规划：归属地 → 第一个目的地城市
   //  - 手动路线：归属地 → 用户选完路线后的第一站（不是单纯第一个城市）
   const transportTo = view === "manual" ? manualFirstCity : selectedCities[0] || "";
-  const transportReqRef = useRef(0);
+  const returnFrom = view === "manual" ? manualLastCity : selectedCities[selectedCities.length - 1] || "";
+  const home = fromCity.trim();
+  const outboundKey = routeQuoteKey(home, transportTo, startDate);
+  const returnKey = routeQuoteKey(returnFrom, home, endDate);
+  const transport = dataSource === "online" && transportQuote?.key === outboundKey ? transportQuote.plan : null;
+  const inboundPlan = dataSource === "online" && returnQuote?.key === returnKey ? returnQuote.plan : null;
   useEffect(() => {
-    const from = fromCity.trim();
-    if (dataSource !== "online" || !from || !transportTo || from === transportTo) {
-      setTransport(null);
+    if (dataSource !== "online" || !home || !transportTo || home === transportTo) {
+      setTransportQuote(null);
       setTransportMode(null);
       setTransportError("");
       setTransportLoading(false);
       return;
     }
-    const reqId = ++transportReqRef.current;
     let alive = true;
     setTransportLoading(true);
     setTransportError("");
-    fetchTransport(from, transportTo, startDate || undefined)
-      .then((p) => {
-        if (!alive || transportReqRef.current !== reqId) return;
-        setTransport(p);
-        // 保留用户已选方式；不可用时回落到推荐项
-        setTransportMode((m) =>
-          m && p.options.some((o) => o.mode === m) ? m : p.recommended,
+    fetchTransport(home, transportTo, startDate || undefined)
+      .then((plan) => {
+        if (!alive) return;
+        setTransportQuote({ key: outboundKey, plan });
+        setTransportMode((mode) =>
+          mode && plan.options.some((o) => o.mode === mode) ? mode : plan.recommended,
         );
       })
       .catch((e) => {
-        if (!alive || transportReqRef.current !== reqId) return;
-        setTransport(null);
+        if (!alive) return;
+        setTransportQuote(null);
         setTransportError(String(e?.message || e));
       })
-      .finally(() => {
-        if (alive && transportReqRef.current === reqId) setTransportLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [fromCity, transportTo, dataSource, startDate]);
+      .finally(() => { if (alive) setTransportLoading(false); });
+    return () => { alive = false; };
+  }, [home, transportTo, dataSource, startDate, outboundKey]);
+
+  useEffect(() => {
+    setReturnQuote(null);
+    if (dataSource !== "online" || !transport || !home || !returnFrom || home === returnFrom) return;
+    let alive = true;
+    fetchTransport(returnFrom, home, endDate || undefined)
+      .then((plan) => { if (alive) setReturnQuote({ key: returnKey, plan }); })
+      .catch(() => {}); // 返程不可用时保留匹配的去程，其他视图明确显示缺少返程估算。
+    return () => { alive = false; };
+  }, [dataSource, transport, home, returnFrom, endDate, returnKey]);
 
   // AI 视图里偏好面板与城际交通卡片双向同步；手动视图独立选择，不写回 AI 偏好
   useEffect(() => {
@@ -471,22 +478,9 @@ export default function UserApp({
   const transportChoice =
     transport?.options.find((o) => o.mode === transportMode) || transport?.options[0] || null;
 
-  // 往返交通段：首日去程 + 末日返程（跨城时返程从最后一个城市出发）
-  const intercityLegs = useMemo<IntercityLegs | undefined>(() => {
-    if (!transport || !transportChoice || !selectedCities.length) return undefined;
-    const first = view === "manual" ? manualFirstCity : selectedCities[0];
-    const last = view === "manual" ? manualLastCity : selectedCities[selectedCities.length - 1];
-    const base = {
-      mode: transportChoice.mode,
-      label: transportChoice.label,
-      hours: transportChoice.hours,
-      cost: transportChoice.cost,
-    };
-    return {
-      outbound: { ...base, from: transport.from, to: first, day: 1 },
-      inbound: { ...base, from: last, to: transport.from, day: days },
-    };
-  }, [transport, transportChoice, selectedCities, days, view, manualFirstCity, manualLastCity]);
+  const intercityLegs = buildIntercityLegs(
+    home, transportTo, returnFrom, days, transportChoice?.mode, transport, inboundPlan,
+  );
 
   // 城市联想：优先高德在线，失败/无结果时回退本地城市列表
   const citySearchTimer = useRef<number | undefined>(undefined);
@@ -825,7 +819,8 @@ export default function UserApp({
     setPoiOptions([]);
     setPoiBriefs([]);
     setWeather([]);
-    setTransport(null);
+    setTransportQuote(null);
+    setReturnQuote(null);
     setTransportMode(null);
     setTransportError("");
     if (next === "ai") {

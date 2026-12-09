@@ -519,14 +519,14 @@ export interface IntercityLeg {
   label: string;
   from: string;
   to: string;
-  hours: number;
-  cost: number;
+  hours: number | null;
+  cost: number | null;
   day: number;
 }
 
 export interface IntercityLegs {
   outbound: IntercityLeg;
-  inbound: IntercityLeg;
+  inbound?: IntercityLeg;
 }
 
 // ── 只读分享（生成链接需登录，查看无需登录） ──

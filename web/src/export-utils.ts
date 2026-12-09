@@ -61,6 +61,7 @@ export function replanTextExportBlock(
 }
 
 function formatTransportText(direction: "去程" | "返程", leg: IntercityLeg): string {
+  if (leg.cost === null || leg.hours === null) return `${direction}：${leg.from} → ${leg.to} · 暂无估算`;
   return `${direction}（估算）：${leg.label} · ${leg.from} → ${leg.to} · 约 ${leg.hours} 小时 · ¥${leg.cost}/人`;
 }
 
@@ -81,7 +82,7 @@ export function formatItineraryText(
   }
   if (intercity) {
     for (const leg of [intercity.outbound, intercity.inbound]) {
-      if (!byDay.has(leg.day)) byDay.set(leg.day, []);
+      if (leg && !byDay.has(leg.day)) byDay.set(leg.day, []);
     }
   }
 
@@ -96,7 +97,7 @@ export function formatItineraryText(
         `  步行 ${item.walking_min} 分钟 · 台阶 ${item.stairs} 级 · 费用 ¥${item.cost}`,
       );
     }
-    if (intercity?.inbound.day === day) lines.push(formatTransportText("返程", intercity.inbound));
+    if (intercity?.inbound?.day === day) lines.push(formatTransportText("返程", intercity.inbound));
   }
   return lines.join("\r\n") + "\r\n";
 }
