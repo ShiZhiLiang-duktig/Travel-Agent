@@ -7,15 +7,17 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /** 日期字符串（YYYY-MM-DD）加 n 天，返回同一个格式 */
 function addDaysStr(dateStr: string, n: number): string {
-  const d = new Date(`${dateStr}T00:00:00`);
-  d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  // 只计算日历日期，用 UTC 避免本地夏令时或跳过日期影响天数。
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }
 
-/** 本地时区的今天（YYYY-MM-DD） */
-function todayStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/** 拒绝无日期、非标准格式以及 JS 自动进位的日期（如 2 月 30 日）。 */
+function isTripDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000-")) return false;
+  const value = new Date(`${date}T00:00:00Z`);
+  return Number.isFinite(value.getTime()) && value.toISOString().slice(0, 10) === date;
 }
 
 /** "HH:MM" → 当天第几分钟，解析失败返回 fallback */
@@ -87,8 +89,9 @@ export function formatItineraryText(
   }
 
   const lines = [tripName];
+  const hasDate = isTripDate(startDate);
   for (const [day, stops] of [...byDay].sort(([a], [b]) => a - b)) {
-    const date = startDate ? ` · ${addDaysStr(startDate, day - 1)}` : "";
+    const date = hasDate ? ` · ${addDaysStr(startDate, day - 1)}` : "";
     lines.push("", `第 ${day} 天${date}`);
     if (intercity?.outbound.day === day) lines.push(formatTransportText("去程", intercity.outbound));
     for (const item of stops) {
@@ -117,17 +120,17 @@ export function exportItineraryText(
 
 /**
  * 导出 ICS 日历文件。
- * @param startDate 出行首日 YYYY-MM-DD；为空时用今天
+ * @param startDate 出行首日 YYYY-MM-DD；未设置有效日期时不生成文件
  * @param tripName 日历事件标题前缀，如「途稳 · 苏州 3 日」
  */
 export function exportItineraryIcs(
   itinerary: ItineraryView,
   startDate: string,
   tripName = "途稳行程",
-): void {
-  const base = startDate || todayStr();
+): "exported" | "needs-date" | "no-stops" {
   const items = activeItems(itinerary);
-  if (!items.length) return;
+  if (!items.length) return "no-stops";
+  if (!isTripDate(startDate)) return "needs-date";
 
   const now = new Date();
   const stamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(
@@ -144,7 +147,7 @@ export function exportItineraryIcs(
   ];
 
   items.forEach((it, idx) => {
-    const date = addDaysStr(base, Math.max(0, it.day - 1));
+    const date = addDaysStr(startDate, Math.max(0, it.day - 1));
     const startMin = toMinutes(it.start, 9 * 60);
     const endMin = Math.max(startMin + 30, toMinutes(it.end, startMin + 90));
     const desc = [
@@ -171,6 +174,7 @@ export function exportItineraryIcs(
     type: "text/calendar;charset=utf-8",
   });
   downloadFile(blob, tripName, "ics");
+  return "exported";
 }
 
 function downloadFile(blob: Blob, tripName: string, extension: "ics" | "txt"): void {

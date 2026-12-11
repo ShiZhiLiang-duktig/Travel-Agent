@@ -51,7 +51,7 @@ test("无出行日期时不推断日期，空行程与仅有备用项时不导�
   assert.equal(exportItineraryText(backups, ""), false);
 });
 
-test("下载触发中文 TXT，原有 ICS 下载仍然可用", async () => {
+test("未定日期仍可下载 TXT；仅有效日期和正式站点生成跨年 ICS", async () => {
   const downloads: { filename: string; blob: Blob }[] = [];
   const anchor = {
     href: "", download: "",
@@ -70,14 +70,32 @@ test("下载触发中文 TXT，原有 ICS 下载仍然可用", async () => {
     },
   });
   try {
-    const trip = itinerary(stop(1, "10:00", "拙政园"));
+    const trip = itinerary(
+      stop(1, "10:00", "拙政园"),
+      stop(2, "11:00", "苏州博物馆"),
+      stop(2, "12:00", "备用景点", true),
+    );
     assert.equal(exportItineraryText(trip, "", "苏州/家庭游"), true);
-    exportItineraryIcs(trip, "2026-12-31", "苏州/家庭游");
-    assert.deepEqual(downloads.map((d) => d.filename), ["苏州_家庭游.txt", "苏州_家庭游.ics"]);
     assert.equal(downloads[0].blob.type, "text/plain;charset=utf-8");
     assert.deepEqual([...new Uint8Array(await downloads[0].blob.slice(0, 3).arrayBuffer())], [239, 187, 191]);
-    assert.match(await downloads[0].blob.text(), /拙政园/);
-    assert.match(await downloads[1].blob.text(), /BEGIN:VCALENDAR/);
+    const txt = await downloads[0].blob.text();
+    assert.match(txt, /拙政园/);
+    assert.match(txt, /第 1 天\r\n/);
+    assert.doesNotMatch(txt, /NaN|第 1 天 ·/);
+    for (const invalid of ["", "2026-02-29", "2026-04-31", "2026-13-01", "2026-2-01"]) {
+      assert.equal(exportItineraryIcs(trip, invalid, "苏州/家庭游"), "needs-date");
+    }
+    assert.equal(formatItineraryText(trip, "2026-02-29"), formatItineraryText(trip, ""));
+    assert.equal(exportItineraryIcs(itinerary(), "2026-12-31"), "no-stops");
+    assert.equal(exportItineraryIcs(itinerary(stop(1, "10:00", "备用景点", true)), "2026-12-31"), "no-stops");
+    assert.deepEqual(downloads.map((d) => d.filename), ["苏州_家庭游.txt"]);
+    assert.equal(exportItineraryIcs(trip, "2026-12-31", "苏州/家庭游"), "exported");
+    assert.deepEqual(downloads.map((d) => d.filename), ["苏州_家庭游.txt", "苏州_家庭游.ics"]);
+    assert.equal(downloads[1].blob.type, "text/calendar;charset=utf-8");
+    const ics = await downloads[1].blob.text();
+    assert.match(ics, /BEGIN:VCALENDAR/);
+    assert.deepEqual(ics.match(/DTSTART:[0-9T]+/g), ["DTSTART:20261231T100000", "DTSTART:20270101T110000"]);
+    assert.doesNotMatch(ics, /备用景点/);
   } finally {
     Reflect.deleteProperty(globalThis, "document");
   }

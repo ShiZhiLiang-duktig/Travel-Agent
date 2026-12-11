@@ -9,7 +9,7 @@ import { exportItineraryIcs, exportItineraryText } from "../export-utils";
 
 interface Props {
   itinerary: ItineraryView;
-  /** 出行首日 YYYY-MM-DD；为空时导出工具回落到今天 */
+  /** 出行首日 YYYY-MM-DD；未设置有效日期时仅支持按天导出 TXT */
   startDate: string;
   /** 城市名，用作日历标题 */
   city: string;
@@ -55,8 +55,12 @@ export default function ExportBar({ itinerary, startDate, city, intercity }: Pro
         type="button"
         className="btn-ghost export-btn"
         onClick={() => {
-          exportItineraryIcs(itinerary, startDate, tripName);
-          setHint("已导出行程日历（.ics），可导入手机 / 电脑日历");
+          const result = exportItineraryIcs(itinerary, startDate, tripName);
+          if (result === "needs-date") {
+            setHint("请先选择有效的出发日期，再导出日历；未定日期可下载离线行程单");
+          } else {
+            setHint(result === "exported" ? "已导出行程日历（.ics），可导入手机 / 电脑日历" : "没有可导出的正式行程");
+          }
         }}
       >
         📅 导出日历
@@ -79,7 +83,7 @@ export default function ExportBar({ itinerary, startDate, city, intercity }: Pro
       >
         {sharing ? "生成中…" : "🔗 分享链接"}
       </button>
-      {hint && <span className="export-hint">{hint}</span>}
+      <span className="export-hint" role="status">{hint}</span>
       {shareUrl && (
         <input
           className="export-share-input"
