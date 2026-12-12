@@ -3752,3 +3752,12 @@ body {
     width: min(268px, calc(100% - 32px));
   }
 }
+
+/* 重规划变化一览：长景点名和跨天时段在窄屏也能自然换行。 */
+.replan-review { padding: 14px 16px; margin: 0 0 16px; overflow-wrap: anywhere; }
+.replan-review h4 { margin: 0 0 8px; color: var(--text); }
+.replan-review p { margin: 0; color: var(--text-2); }
+.replan-review-day { margin-top: 12px; }
+.replan-review-day h5 { margin: 0 0 4px; color: var(--text); }
+.replan-review-day ul { margin: 0; padding-inline-start: 20px; color: var(--text-2); }
+.replan-review-day li + li { margin-top: 4px; }

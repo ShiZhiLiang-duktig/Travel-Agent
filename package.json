@@ -19,7 +19,7 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:logs": "docker compose logs -f postgres",
-    "test": "node --import tsx --test tests/core.test.ts tests/resilience_full.test.ts tests/api.test.ts tests/storage.test.ts tests/route-utils.test.ts tests/preferences.test.ts tests/export-utils.test.ts",
+    "test": "node --import tsx --test tests/core.test.ts tests/resilience_full.test.ts tests/api.test.ts tests/storage.test.ts tests/route-utils.test.ts tests/preferences.test.ts tests/export-utils.test.ts tests/replan-review.test.ts",
     "test:api": "node --import tsx --test tests/api.test.ts",
     "typecheck": "tsc --noEmit",
     "gate": "tsx scripts/gate-check.ts",
