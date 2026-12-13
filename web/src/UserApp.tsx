@@ -64,6 +64,8 @@ import ProposalCard from "./components/ProposalCard";
 import { buildWeatherAdjustment } from "./weather-adjust";
 import { newProposalId, type Proposal, type ProposalChange } from "./proposal";
 import ReplanPanel from "./components/ReplanPanel";
+import { resolveAiRouteVersion, type RouteVersion } from "./ai-route-version";
+import { exportItineraryText } from "./export-utils";
 import BudgetPanel from "./components/BudgetPanel";
 import { loadSession, saveSession, clearSession, type SavedSession } from "./storage";
 
@@ -200,8 +202,22 @@ export default function UserApp({
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<StreamEvent[]>([]);
   const [itinerary, setItinerary] = useState<ItineraryView | null>(null);
-  const [replanItinerary, setReplanItinerary] = useState<ItineraryView | null>(null);
-  const [replanDetail, setReplanDetail] = useState<any>(null);
+  const [revision, setRevision] = useState<{ itinerary: ItineraryView; detail: any } | null>(null);
+  const replanItinerary = revision?.itinerary ?? null;
+  const replanDetail = revision?.detail ?? null;
+  const [requestedAiVersion, setRequestedAiVersion] = useState<RouteVersion>("original");
+  const [revisedExportHint, setRevisedExportHint] = useState("");
+
+  const clearRevision = () => {
+    setRevision(null);
+    setRequestedAiVersion("original");
+    setRevisedExportHint("");
+  };
+
+  const editOriginal = (next: ItineraryView) => {
+    setItinerary(next);
+    clearRevision();
+  };
   const [stressDetail, setStressDetail] = useState<any>(null);
   const [metrics, setMetrics] = useState<MetricsView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -391,8 +407,7 @@ export default function UserApp({
     setPoiBriefs([]);
     setEvents([]);
     setItinerary(null);
-    setReplanItinerary(null);
-    setReplanDetail(null);
+    clearRevision();
     setStressDetail(null);
     setMetrics(null);
     setManualStops([]);
@@ -575,8 +590,7 @@ export default function UserApp({
     setError(null);
     setEvents([]);
     setItinerary(null);
-    setReplanItinerary(null);
-    setReplanDetail(null);
+    clearRevision();
     setStressDetail(null);
     setMetrics(null);
     setProposal(null);
@@ -621,6 +635,7 @@ export default function UserApp({
     abortRef.current = controller;
 
     const dispatch = (e: StreamEvent) => {
+      if (controller.signal.aborted) return;
       setEvents((prev) => [...prev, e]);
       switch (e.event) {
         case "solve":
@@ -633,8 +648,9 @@ export default function UserApp({
           setStressDetail(e.detail);
           break;
         case "replan":
-          setReplanDetail(e.detail);
-          if (e.detail?.itinerary) setReplanItinerary(e.detail.itinerary);
+          setRevision(e.detail?.itinerary ? { itinerary: e.detail.itinerary, detail: e.detail } : null);
+          setRequestedAiVersion("original");
+          setRevisedExportHint("");
           break;
         case "metrics":
           setMetrics({
@@ -673,66 +689,67 @@ export default function UserApp({
         controller.signal,
       );
     } catch (err: any) {
-      if (err?.name !== "AbortError") setError(err?.message || String(err));
-    } finally {
-      setRunning(false);
-      abortRef.current = null;
-      // 手动路线优化：先按 AI 顺序映射回已选景点，再按城市聚簇，避免跨城折返
-      if (isOptimize) {
-        const base = latest.current
-          ? reorderStopsByItinerary(optimizeBase, latest.current)
-          : optimizeBase;
-        const next = optimizeStopsLocally(base);
-        const prev = optimizeBase;
-        // 顺序没变化就直接应用；有变化则先出提案，用户确认后再写入
-        const moved: ProposalChange[] = [];
-        const prevIndex = new Map(prev.map((s, i) => [s.id, i]));
-        next.forEach((s, i) => {
-          const p = prevIndex.get(s.id);
-          if (p === undefined || p === i) return;
-          moved.push({
-            kind: "reorder",
-            day: s.day,
-            from: `${s.name}（原第 ${p + 1} 位）`,
-            to: `第 ${i + 1} 位`,
-            reason: "按城市聚簇、减少折返",
-          });
+      if (!controller.signal.aborted && err?.name !== "AbortError") setError(err?.message || String(err));
+    }
+
+    if (controller.signal.aborted) return;
+    setRunning(false);
+    abortRef.current = null;
+    // 手动路线优化：先按 AI 顺序映射回已选景点，再按城市聚簇，避免跨城折返
+    if (isOptimize) {
+      const base = latest.current
+        ? reorderStopsByItinerary(optimizeBase, latest.current)
+        : optimizeBase;
+      const next = optimizeStopsLocally(base);
+      const prev = optimizeBase;
+      // 顺序没变化就直接应用；有变化则先出提案，用户确认后再写入
+      const moved: ProposalChange[] = [];
+      const prevIndex = new Map(prev.map((s, i) => [s.id, i]));
+      next.forEach((s, i) => {
+        const p = prevIndex.get(s.id);
+        if (p === undefined || p === i) return;
+        moved.push({
+          kind: "reorder",
+          day: s.day,
+          from: `${s.name}（原第 ${p + 1} 位）`,
+          to: `第 ${i + 1} 位`,
+          reason: "按城市聚簇、减少折返",
         });
-        if (!moved.length) {
-          setManualStops(next);
-          setManualItinerary(
-            buildManualItinerary(next, cityLabel, days, {
-              travelers: travelerCount,
-              pois,
-            }),
-          );
-        } else {
-          setProposal({
-            id: newProposalId("ai"),
-            source: "ai",
-            title: "AI 优化路线",
-            summary: `AI 建议调整 ${moved.length} 个景点的顺序，确认后才会写入路线`,
-            changes: moved,
-            apply: () => {
-              setManualStops(next);
-              setManualItinerary(
-                buildManualItinerary(next, cityLabel, days, {
-                  travelers: travelerCount,
-                  pois,
-                }),
-              );
-            },
-            undo: () => {
-              setManualStops(prev);
-              setManualItinerary(
-                buildManualItinerary(prev, cityLabel, days, {
-                  travelers: travelerCount,
-                  pois,
-                }),
-              );
-            },
-          });
-        }
+      });
+      if (!moved.length) {
+        setManualStops(next);
+        setManualItinerary(
+          buildManualItinerary(next, cityLabel, days, {
+            travelers: travelerCount,
+            pois,
+          }),
+        );
+      } else {
+        setProposal({
+          id: newProposalId("ai"),
+          source: "ai",
+          title: "AI 优化路线",
+          summary: `AI 建议调整 ${moved.length} 个景点的顺序，确认后才会写入路线`,
+          changes: moved,
+          apply: () => {
+            setManualStops(next);
+            setManualItinerary(
+              buildManualItinerary(next, cityLabel, days, {
+                travelers: travelerCount,
+                pois,
+              }),
+            );
+          },
+          undo: () => {
+            setManualStops(prev);
+            setManualItinerary(
+              buildManualItinerary(prev, cityLabel, days, {
+                travelers: travelerCount,
+                pois,
+              }),
+            );
+          },
+        });
       }
     }
   };
@@ -761,8 +778,8 @@ export default function UserApp({
       title: built.title,
       summary: built.summary,
       changes: built.changes,
-      apply: () => setItinerary(built.next),
-      undo: () => setItinerary(prev),
+      apply: () => editOriginal(built.next),
+      undo: () => editOriginal(prev),
     });
   };
 
@@ -775,10 +792,12 @@ export default function UserApp({
   };
 
   const handleReset = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setRunning(false);
     setEvents([]);
     setItinerary(null);
-    setReplanItinerary(null);
-    setReplanDetail(null);
+    clearRevision();
     setStressDetail(null);
     setMetrics(null);
     setManualItinerary(null);
@@ -831,8 +850,7 @@ export default function UserApp({
       // 切到手动路线：清空 AI 生成的行程 / 指标 / 重规划结果
       setEvents([]);
       setItinerary(null);
-      setReplanItinerary(null);
-      setReplanDetail(null);
+      clearRevision();
       setStressDetail(null);
       setMetrics(null);
     }
@@ -895,8 +913,11 @@ export default function UserApp({
     [manualStops],
   );
 
-  // 地图打点：随视图切换数据源
-  const aiItinerary = replanItinerary || itinerary;
+  // AI 路线版本同时驱动地图、时间线和下载。
+  const aiRoute = resolveAiRouteVersion(itinerary, replanItinerary, replanDetail, requestedAiVersion);
+  const aiItinerary = aiRoute.itinerary;
+  const aiVersionLabel = aiRoute.version === "revised" ? "重规划行程" : "原行程";
+  const revisedTitle = cityLabel && cityLabel !== "未选择城市" ? `${cityLabel} · 途稳重规划行程` : "途稳重规划行程";
   const aiMapPoints: MapPoint[] = useMemo(() => {
     if (!aiItinerary) return [];
     return sortItineraryItems(aiItinerary.items.filter((i) => !i.is_backup)).map((it, idx) => {
@@ -1029,23 +1050,62 @@ export default function UserApp({
 
                 {metrics && <MetricsStrip metrics={metrics} />}
 
-                {itinerary && (
+                {replanItinerary && (
+                  <section className="glass ai-route-version" aria-label="AI 行程版本">
+                    <div className="ai-route-version-options" role="group" aria-label="选择地图和行程版本">
+                      <button type="button" className="btn-ghost" disabled={!itinerary}
+                        aria-pressed={aiRoute.version === "original"}
+                        onClick={() => { setRequestedAiVersion("original"); setRevisedExportHint(""); }}>
+                        原行程
+                      </button>
+                      <button type="button" className="btn-ghost" disabled={Boolean(aiRoute.revisedBlock)}
+                        aria-pressed={aiRoute.version === "revised"}
+                        onClick={() => { setRequestedAiVersion("revised"); setRevisedExportHint(""); }}>
+                        重规划行程
+                      </button>
+                    </div>
+                    <p role="status">
+                      {aiRoute.version ? `地图、时间线与下载当前使用：${aiVersionLabel}。` : "没有可显示的正式行程。"}
+                      {aiRoute.revisedBlock && ` ${aiRoute.revisedBlock}；暂不能切换。`}
+                    </p>
+                  </section>
+                )}
+
+                {aiItinerary && (
                   <>
                     <ItineraryTimeline
-                      title="生成行程"
-                      itinerary={itinerary}
+                      key={aiRoute.version}
+                      title={aiVersionLabel}
+                      itinerary={aiItinerary}
                       pois={pois}
-                      intercity={intercityLegs}
-                      onEdit={setItinerary}
+                      intercity={aiRoute.version === "original" ? intercityLegs : undefined}
+                      onEdit={aiRoute.version === "original" ? editOriginal : undefined}
                     />
-                    <BudgetPanel
-                      itinerary={itinerary}
-                      pois={pois}
-                      intercity={intercityLegs}
-                      budget={prefs.budget}
-                      travelers={travelerCount}
-                    />
-                    <ExportBar itinerary={itinerary} startDate={startDate} city={cityLabel} intercity={intercityLegs} />
+                    {aiRoute.version === "original" ? (
+                      <>
+                        <p className="notice-line">预算和城际交通估算仅对应原行程。</p>
+                        <BudgetPanel
+                          itinerary={aiItinerary}
+                          pois={pois}
+                          intercity={intercityLegs}
+                          budget={prefs.budget}
+                          travelers={travelerCount}
+                        />
+                        <ExportBar itinerary={aiItinerary} startDate={startDate} city={cityLabel} intercity={intercityLegs} />
+                      </>
+                    ) : (
+                      <>
+                        <p className="notice-line">重规划只更新景点行程；原行程的预算及城际交通估算不含在此版本中。</p>
+                        <div className="export-bar">
+                          <button type="button" className="btn-ghost export-btn" onClick={() => {
+                            if (!aiRoute.revisedBlock && exportItineraryText(aiItinerary, startDate, revisedTitle)) {
+                              setRevisedExportHint("已下载当前重规划行程单。");
+                            }
+                          }}>下载重规划行程单</button>
+                          <span className="export-hint" role="status">{revisedExportHint}</span>
+                        </div>
+                      </>
+                    )}
                   </>
                 )}
 
@@ -1054,8 +1114,6 @@ export default function UserApp({
                     detail={replanDetail}
                     base={itinerary}
                     replanned={replanItinerary}
-                    startDate={startDate}
-                    city={cityLabel}
                   />
                 )}
 
@@ -1138,6 +1196,9 @@ export default function UserApp({
 
         {/* 右侧地图：滚动时固定跟随（携程式左右布局） */}
         <aside className="work-map">
+          {view === "ai" && aiRoute.version && (
+            <p className="ai-map-version">地图：{aiVersionLabel}</p>
+          )}
           <MapView
             city={view === "manual" ? selectedCities[0] || "" : primaryCity}
             points={mapPoints}

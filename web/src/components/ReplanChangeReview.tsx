@@ -26,7 +26,7 @@ export default function ReplanChangeReview({
     <section className="glass replan-review" aria-label="逐日变更">
       <h4>逐日变更</h4>
       {!base ? (
-        <p>当前没有扰动前的行程，无法对比。仍可查看下方重规划结果。</p>
+        <p>当前没有扰动前的行程，无法对比。</p>
       ) : !days.length ? (
         <p>与扰动前相比，正式行程的地点和时段均未变化。</p>
       ) : (
