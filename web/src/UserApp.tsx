@@ -67,6 +67,8 @@ import ReplanPanel from "./components/ReplanPanel";
 import { resolveAiRouteVersion, type RouteVersion } from "./ai-route-version";
 import { exportItineraryText } from "./export-utils";
 import BudgetPanel from "./components/BudgetPanel";
+import TripChecklist from "./components/TripChecklist";
+import { tripChecklistScope } from "./trip-checklist";
 import { loadSession, saveSession, clearSession, type SavedSession } from "./storage";
 
 type View = "ai" | "manual";
@@ -427,6 +429,12 @@ export default function UserApp({
     [manualStops],
   );
   const { first: manualFirstCity, last: manualLastCity } = manualTransportEndpoints(orderedManualStops);
+  const checklistScope = tripChecklistScope(
+    user.id,
+    view === "ai" ? selectedCities : orderedManualStops.map((stop) => stop.city ?? ""),
+    startDate,
+    endDate,
+  );
 
   // 城际交通方案：
   //  - AI 规划：归属地 → 第一个目的地城市
@@ -988,6 +996,8 @@ export default function UserApp({
           days={days}
           showCities={view === "ai"}
         />
+
+        <TripChecklist scope={checklistScope} />
 
           {dataSource === "online" && amapEnabled === false && (
             <div className="notice-line">

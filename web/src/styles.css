@@ -3768,3 +3768,17 @@ body {
 .ai-route-version-options button { padding: 6px 12px; }
 .ai-route-version p, .ai-map-version { margin: 8px 0 0; color: var(--text-2); }
 .ai-map-version { margin: 0 0 8px; font-weight: 600; }
+
+.trip-checklist { padding: 16px; margin: 12px 0; }
+.trip-checklist h3, .trip-checklist p { margin: 0 0 8px; }
+.trip-checklist p { color: var(--text-2); }
+.trip-checklist-note { font-size: .875rem; }
+.trip-checklist-warning { border-inline-start: 3px solid currentColor; padding-inline-start: 8px; }
+.trip-checklist-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.trip-checklist-add input { flex: 1 1 160px; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: var(--text); }
+.trip-checklist button { padding: 6px 10px; }
+.trip-checklist-items { list-style: none; padding: 0; margin: 0; }
+.trip-checklist-items li, .trip-checklist-items label { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.trip-checklist-items li > button { margin-inline-start: auto; flex-shrink: 0; }
+.trip-checklist-items label span { overflow-wrap: anywhere; }
+.trip-checklist-items li + li { margin-top: 6px; }
