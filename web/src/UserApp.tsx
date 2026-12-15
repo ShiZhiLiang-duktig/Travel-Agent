@@ -68,6 +68,7 @@ import { resolveAiRouteVersion, type RouteVersion } from "./ai-route-version";
 import { exportItineraryText } from "./export-utils";
 import BudgetPanel from "./components/BudgetPanel";
 import TripChecklist from "./components/TripChecklist";
+import TripExpenses from "./components/TripExpenses";
 import { tripChecklistScope } from "./trip-checklist";
 import { loadSession, saveSession, clearSession, type SavedSession } from "./storage";
 
@@ -998,6 +999,7 @@ export default function UserApp({
         />
 
         <TripChecklist scope={checklistScope} />
+        <TripExpenses scope={checklistScope} />
 
           {dataSource === "online" && amapEnabled === false && (
             <div className="notice-line">

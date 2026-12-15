@@ -3782,3 +3782,7 @@ body {
 .trip-checklist-items li > button { margin-inline-start: auto; flex-shrink: 0; }
 .trip-checklist-items label span { overflow-wrap: anywhere; }
 .trip-checklist-items li + li { margin-top: 6px; }
+
+.trip-expenses-items li { flex-wrap: wrap; }
+.trip-expenses-items li > span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.trip-expenses-items li > button { margin-inline-start: 0; }
