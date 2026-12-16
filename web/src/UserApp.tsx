@@ -69,6 +69,7 @@ import { exportItineraryText } from "./export-utils";
 import BudgetPanel from "./components/BudgetPanel";
 import TripChecklist from "./components/TripChecklist";
 import TripExpenses from "./components/TripExpenses";
+import RouteSnapshots from "./components/RouteSnapshots";
 import { tripChecklistScope } from "./trip-checklist";
 import { loadSession, saveSession, clearSession, type SavedSession } from "./storage";
 
@@ -1000,6 +1001,7 @@ export default function UserApp({
 
         <TripChecklist scope={checklistScope} />
         <TripExpenses scope={checklistScope} />
+        {view === "ai" && <RouteSnapshots key={user.id} userId={user.id} itinerary={aiItinerary} version={aiRoute.version} />}
 
           {dataSource === "online" && amapEnabled === false && (
             <div className="notice-line">
