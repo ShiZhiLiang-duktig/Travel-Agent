@@ -37,3 +37,42 @@ test("local snapshots reopen per account and handle deletion and storage failure
   assert.equal(readSnapshots(7,storage),null);
   assert.equal(writeSnapshots(7,[],()=>{throw Error("quota")}),false);
 });
+
+test("manual snapshots retain independent ordered copies and reopen alongside existing AI records", () => {
+  const garden = route("拙政园").items[0];
+  const museum = { ...route("苏州博物馆").items[0], start: "10:00", end: "11:00" };
+  const draft = { ...route("拙政园"), items: [garden, museum] };
+  const dates = {start:"2026-12-20", end:"2026-12-21"};
+  const ai = makeSnapshot(route("AI路线"), "original", when, [])!;
+  const first = makeSnapshot(draft, "manual", when, [ai], dates)!;
+  draft.items.reverse();
+  dates.start = "2026-12-21";
+  const second = makeSnapshot(draft, "manual", when, [ai, first], dates)!;
+  const map = new Map<string,string>();
+  const storage = () => ({getItem:(key: string)=>map.get(key)??null,setItem:map.set.bind(map)});
+  assert.ok(writeSnapshots(7, [second, first, ai], storage));
+  const records = readSnapshots(7, storage)!;
+  assert.deepEqual(records.map(r => r.version), ["manual", "manual", "original"]);
+  assert.deepEqual(records.slice(0,2).map(r => r.itinerary.items.map(i => i.poi)), [
+    ["苏州博物馆", "拙政园"], ["拙政园", "苏州博物馆"],
+  ]);
+  assert.deepEqual(records[1].dates, {start:"2026-12-20", end:"2026-12-21"});
+  assert.deepEqual(readSnapshots(8, storage), []);
+});
+
+test("manual snapshots do not invent dates, cannot save an empty plan, and reject corrupted dates", () => {
+  const map = new Map<string,string>();
+  const storage = () => ({getItem:(key: string)=>map.get(key)??null,setItem:map.set.bind(map)});
+  const city = route("拙政园");
+  for (const dates of [undefined, {start:"",end:""}, {start:"2026-02-30",end:"2026-03-01"},
+    {start:"2026-12-20",end:"2026-12-19"}]) {
+    const snapshot = makeSnapshot(city, "manual", when, [], dates)!;
+    assert.equal(snapshot.dates, undefined);
+    assert.ok(writeSnapshots(7,[snapshot],storage));
+    assert.deepEqual(readSnapshots(7,storage),[snapshot]);
+  }
+  assert.equal(makeSnapshot({...city,items:[]},"manual",when,[]),null);
+  const snapshot = makeSnapshot(city, "manual", when, [])!;
+  map.set(snapshotKey(7),JSON.stringify([{...snapshot,dates:{start:"",end:""}}]));
+  assert.equal(readSnapshots(7,storage),null);
+});

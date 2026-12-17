@@ -1204,6 +1204,8 @@ export default function UserApp({
                     <ExportBar itinerary={manualItinerary} startDate={startDate} city={cityLabel} intercity={intercityLegs} />
                   </>
                 )}
+                <RouteSnapshots key={user.id} userId={user.id} itinerary={manualItinerary} version="manual"
+                  manualDates={{ start: startDate, end: endDate }} />
               </>
             )}
         </main>

@@ -3,7 +3,19 @@ import type { RouteVersion } from "./ai-route-version";
 
 export const SNAPSHOT_LIMIT = 10;
 const ITEM_LIMIT = 100;
-export type RouteSnapshot = { id: string; savedAt: string; version: RouteVersion; itinerary: ItineraryView };
+export type SnapshotVersion = RouteVersion | "manual";
+type TripDates = { start: string; end: string };
+export type RouteSnapshot = { id: string; savedAt: string; version: SnapshotVersion; itinerary: ItineraryView; dates?: TripDates };
+
+function isDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00Z");
+  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function validDates(dates?: TripDates): dates is TripDates {
+  return !!dates && isDate(dates.start) && isDate(dates.end) && dates.start <= dates.end;
+}
 type StorageAccess = () => Pick<Storage, "getItem" | "setItem">;
 export const snapshotKey = (userId: number) => "tw_route_snapshots_v1:" + userId;
 
@@ -26,13 +38,16 @@ function validRoute(route: ItineraryView): boolean {
       [i.walking_min, i.stairs, i.cost].every(Number.isFinite));
 }
 
-export function makeSnapshot(route: ItineraryView, version: RouteVersion, savedAt: string, existing: RouteSnapshot[]): RouteSnapshot | null {
+export function makeSnapshot(route: ItineraryView, version: SnapshotVersion, savedAt: string, existing: RouteSnapshot[], dates?: TripDates): RouteSnapshot | null {
   if (existing.length >= SNAPSHOT_LIMIT) return null;
   const itinerary = displayRoute(route);
   if (!validRoute(itinerary)) return null;
   let n = 0;
   while (existing.some(s => s.id === savedAt + ":" + n)) n++;
-  return { id: savedAt + ":" + n, savedAt, version, itinerary };
+  return {
+    id: savedAt + ":" + n, savedAt, version, itinerary,
+    ...(version === "manual" && validDates(dates) ? { dates: { start: dates.start, end: dates.end } } : {}),
+  };
 }
 
 export function readSnapshots(userId: number, storage: StorageAccess = () => localStorage): RouteSnapshot[] | null {
@@ -41,9 +56,13 @@ export function readSnapshots(userId: number, storage: StorageAccess = () => loc
     if (!Array.isArray(records) || records.length > SNAPSHOT_LIMIT ||
       !records.every((s: RouteSnapshot) => s && typeof s.id === "string" &&
         typeof s.savedAt === "string" && Number.isFinite(Date.parse(s.savedAt)) &&
-        (s.version === "original" || s.version === "revised") && validRoute(s.itinerary)) ||
+        (s.version === "original" || s.version === "revised" || s.version === "manual") && validRoute(s.itinerary) &&
+        (s.dates === undefined || (s.version === "manual" && validDates(s.dates)))) ||
       new Set(records.map(s => s.id)).size !== records.length) return null;
-    return records.map(s => ({ id: s.id, savedAt: s.savedAt, version: s.version, itinerary: displayRoute(s.itinerary) }));
+    return records.map(s => ({
+      id: s.id, savedAt: s.savedAt, version: s.version, itinerary: displayRoute(s.itinerary),
+      ...(s.dates ? { dates: { start: s.dates.start, end: s.dates.end } } : {}),
+    }));
   } catch { return null; }
 }
 
