@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ItineraryView } from "../api";
 import { makeSnapshot, readSnapshots, SNAPSHOT_LIMIT, writeSnapshots, type SnapshotVersion, type RouteSnapshot } from "../route-snapshots";
 import ItineraryTimeline from "./ItineraryTimeline";
+import ReplanChangeReview from "./ReplanChangeReview";
 
 const versionName = (version: SnapshotVersion) =>
   version === "manual" ? "手动行程" : version === "revised" ? "已核验重规划" : "原行程";
@@ -21,9 +22,12 @@ export default function RouteSnapshots({ userId, itinerary, version, manualDates
 }) {
   const [records, setRecords] = useState(() => readSnapshots(userId));
   const [selected, setSelected] = useState<string | null>(null);
+  const [comparisonId, setComparisonId] = useState("");
+  const comparisonSelectId = useId();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const active = records?.find(record => record.id === selected);
+  const comparison = records?.find(record => record.id === comparisonId && record.id !== selected);
   const persist = (next: NonNullable<typeof records>, success: string) => {
     setMessage("");
     if (!writeSnapshots(userId, next)) {
@@ -56,13 +60,30 @@ export default function RouteSnapshots({ userId, itinerary, version, manualDates
         <li key={record.id}>
           <span>{snapshotLabel(record)} · 保存于 {new Date(record.savedAt).toLocaleString()}</span>
           <button type="button" className="btn-ghost" aria-pressed={selected === record.id}
-            onClick={() => setSelected(selected === record.id ? null : record.id)}>回看</button>
+            onClick={() => { setSelected(selected === record.id ? null : record.id); setComparisonId(""); }}>回看</button>
           <button type="button" className="btn-ghost" onClick={() => {
-            if (persist(records.filter(x => x.id !== record.id), "已删除快照。") && selected === record.id) setSelected(null);
+            if (!persist(records.filter(x => x.id !== record.id), "已删除快照。")) return;
+            if (selected === record.id) setSelected(null);
+            if (selected === record.id || comparisonId === record.id) setComparisonId("");
           }}>删除</button>
         </li>
       ))}</ul> : <p>还没有已保存的行程。</p>}
-      {active && <ItineraryTimeline key={active.id} title={"只读：" + versionName(active.version)} itinerary={active.itinerary} />}
+      {active && <>
+        <h4>对比已保存行程</h4>
+        {records.length < 2 ? <p>再保存一份行程，即可比较两份快照。</p> : <>
+          <label htmlFor={comparisonSelectId}>选择对照快照</label>{" "}
+          <select id={comparisonSelectId} style={{ maxWidth: "100%" }} value={comparison?.id ?? ""} onChange={event => setComparisonId(event.target.value)}>
+            <option value="">请选择另一份快照</option>
+            {records.filter(record => record.id !== active.id).map(record =>
+              <option key={record.id} value={record.id}>{snapshotLabel(record)} · {new Date(record.savedAt).toLocaleString()}</option>)}
+          </select>
+          {comparison ? <>
+            <p>基准：{snapshotLabel(active)}；对照：{snapshotLabel(comparison)}。</p>
+            <ReplanChangeReview base={active.itinerary} replanned={comparison.itinerary} archive />
+          </> : <p>选择后，查看对照行程中新增、移除或改期的地点。</p>}
+        </>}
+        <ItineraryTimeline key={active.id} title={"只读：" + versionName(active.version)} itinerary={active.itinerary} />
+      </>}
     </>}
   </section>;
 }

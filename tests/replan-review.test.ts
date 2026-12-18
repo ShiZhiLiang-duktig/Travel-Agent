@@ -50,3 +50,18 @@ test("没有地点或时段变化时返回空结果，包括仅排序与备用�
   assert.deepEqual(buildReplanReview(trip(museum, garden), trip(backup, garden, museum)), []);
   assert.deepEqual(buildReplanReview(trip(), trip()), []);
 });
+
+test("归档对照按选中版本比较，反向切换时颠倒变化，不修改快照", () => {
+  const garden = stop("户外园林");
+  const museum = stop("室内博物馆", { start: "10:00", end:"11:00" });
+  const original = trip(garden), alternate = trip(museum);
+  const before = JSON.stringify([original, alternate]);
+  assert.deepEqual(buildReplanReview(original, alternate), [{ day:1, changes:[
+    {kind:"removed",before:garden},{kind:"added",after:museum},
+  ] }]);
+  assert.deepEqual(buildReplanReview(alternate, original), [{ day:1, changes:[
+    {kind:"added",after:garden},{kind:"removed",before:museum},
+  ] }]);
+  assert.deepEqual(buildReplanReview(original, original), []);
+  assert.equal(JSON.stringify([original, alternate]), before);
+});

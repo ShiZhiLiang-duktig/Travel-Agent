@@ -17,9 +17,11 @@ function describeChange(change: ReplanChange): string {
 export default function ReplanChangeReview({
   base,
   replanned,
+  archive = false,
 }: {
   base: ItineraryView | null;
   replanned: ItineraryView;
+  archive?: boolean;
 }) {
   const days = base ? buildReplanReview(base, replanned) : [];
   return (
@@ -28,10 +30,10 @@ export default function ReplanChangeReview({
       {!base ? (
         <p>当前没有扰动前的行程，无法对比。</p>
       ) : !days.length ? (
-        <p>与扰动前相比，正式行程的地点和时段均未变化。</p>
+        <p>{archive ? "两份快照的正式行程地点和相对天数、时段相同。" : "与扰动前相比，正式行程的地点和时段均未变化。"}</p>
       ) : (
         <>
-          <p>这里只列变化的地点和时段；跨天改期归到调整后的那天。</p>
+          <p>{archive ? "按行程第几天比较地点和时段，不按日历日期对齐；跨天改期归到对照行程的新时段。" : "这里只列变化的地点和时段；跨天改期归到调整后的那天。"}</p>
           {days.map(({ day, changes }) => (
             <div key={day} className="replan-review-day">
               <h5>第 {day} 天</h5>
