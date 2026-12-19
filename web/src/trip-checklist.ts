@@ -21,7 +21,7 @@ export function tripChecklistScope(
   const cities = [...new Set(destinations.map((city) => city.trim()).filter(Boolean))].sort();
   if (!Number.isSafeInteger(userId) || userId < 1 || !cities.length ||
       !validDate(start) || !validDate(end) || start > end) return null;
-  return { key: `tw_trip_checklist_v1:${JSON.stringify([userId, cities, start, end])}`, cities, start, end };
+  return { key: `tw_trip_checklist_v1:${JSON.stringify([userId, cities, start, end])}`, userId, cities, start, end };
 }
 
 export type ChecklistScope = NonNullable<ReturnType<typeof tripChecklistScope>>;
@@ -81,4 +81,41 @@ export function updateChecklist(
     return items.map((item) => item.id === action.id ? { ...item, done: !item.done } : item);
   }
   return items.filter((item) => item.id !== action.id);
+}
+
+/** 每个账号只保存一份模板；不保存日期、城市或完成状态。 */
+const templateKey = (userId: number) => "tw_checklist_template_v1:" + userId;
+
+function templateTexts(strings: readonly string[]): string[] {
+  return [...new Set(strings.map(text => text.trim().slice(0, MAX_CHECKLIST_TEXT)).filter(Boolean))]
+    .slice(0, MAX_CHECKLIST_ITEMS);
+}
+
+export function readChecklistTemplate(userId: number, storage: GetStorage = () => localStorage): string[] | null {
+  try {
+    const raw = storage().getItem(templateKey(userId));
+    if (raw === null) return [];
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value) || value.length > MAX_CHECKLIST_ITEMS ||
+        !value.every(text => typeof text === "string" && text.trim() && text.length <= MAX_CHECKLIST_TEXT)) return null;
+    return templateTexts(value);
+  } catch { return null; }
+}
+
+export function writeChecklistTemplate(userId: number, items: readonly ChecklistItem[], storage: GetStorage = () => localStorage) {
+  const texts = templateTexts(items.map(item => item.text));
+  if (!texts.length) return false;
+  try { storage().setItem(templateKey(userId), JSON.stringify(texts)); return true; }
+  catch { return false; }
+}
+
+export function planChecklistTemplate(items: ChecklistItem[], template: string[]) {
+  const existing = new Set(items.map(item => item.text));
+  const missing = templateTexts(template).filter(text => !existing.has(text));
+  const additions = missing.slice(0, Math.max(0, MAX_CHECKLIST_ITEMS - items.length));
+  return {
+    additions,
+    overflow: missing.length - additions.length,
+    next: additions.reduce((list, text) => updateChecklist(list, {type: "add", text}), items),
+  };
 }

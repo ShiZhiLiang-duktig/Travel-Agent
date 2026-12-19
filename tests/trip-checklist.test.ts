@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
   MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TEXT, readChecklist, tripChecklistScope, updateChecklist, writeChecklist,
-  type ChecklistItem,
+  type ChecklistItem, planChecklistTemplate, readChecklistTemplate, writeChecklistTemplate,
 } from "../web/src/trip-checklist.js";
 
 function memoryStorage() {
@@ -70,4 +70,31 @@ test("清单数据损坏或存储权限被拒绝时不会让页面崩溃", () =>
   assert.deepEqual(readChecklist(scope.key, () => store), { items: [], available: true });
   store.setItem(scope.key, JSON.stringify([{ id: 1, text: "有效事项", done: true }, { id: 1, text: "重复", done: false }, { id: 2, text: 3, done: false }]));
   assert.deepEqual(readChecklist(scope.key, () => store).items, [{ id: 1, text: "有效事项", done: true }]);
+});
+
+test("模板跨行程复用只保存文字，不复用完成状态，按账号隔离", () => {
+  const store = memoryStorage(), storage = () => store;
+  const start = [{id:1,text:"雨伞",done:true},{id:2,text:"证件",done:true}];
+  assert.ok(writeChecklistTemplate(1,start,storage));
+  assert.deepEqual(readChecklistTemplate(2,storage),[]);
+  const template = readChecklistTemplate(1,storage)!;
+  assert.deepEqual(template,["雨伞","证件"]);
+  const nextTrip = [{id:1,text:"雨伞",done:true}];
+  const imported = planChecklistTemplate(nextTrip,template);
+  assert.deepEqual(imported.additions,["证件"]);
+  assert.deepEqual(imported.next,[{id:1,text:"雨伞",done:true},{id:2,text:"证件",done:false}]);
+  assert.equal(planChecklistTemplate(imported.next,template).next,imported.next);
+  assert.equal(start[1].done,true);
+});
+
+test("模板去重、容量限制以及损坏和写入失败", () => {
+  const store = memoryStorage(), storage = () => store;
+  const almostFull = Array.from({length:49},(_,i)=>({id:i+1,text:`事项 ${i+1}`,done:false}));
+  const preview = planChecklistTemplate(almostFull,["证件","证件","备用衣物"]);
+  assert.deepEqual(preview.additions,["证件"]);
+  assert.equal(preview.overflow,1);
+  assert.equal(preview.next.length,MAX_CHECKLIST_ITEMS);
+  store.setItem("tw_checklist_template_v1:1",'{"bad":true}');
+  assert.equal(readChecklistTemplate(1,storage),null);
+  assert.equal(writeChecklistTemplate(1,almostFull,()=>{throw Error("quota");}),false);
 });
