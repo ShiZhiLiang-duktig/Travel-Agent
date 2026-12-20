@@ -70,6 +70,7 @@ import BudgetPanel from "./components/BudgetPanel";
 import TripChecklist from "./components/TripChecklist";
 import TripExpenses from "./components/TripExpenses";
 import RouteSnapshots from "./components/RouteSnapshots";
+import WantedPlaces from "./components/WantedPlaces";
 import { tripChecklistScope } from "./trip-checklist";
 import { loadSession, saveSession, clearSession, type SavedSession } from "./storage";
 
@@ -891,10 +892,10 @@ export default function UserApp({
 
   /** 点击地图高亮点：未选中则加入路线，已选中则移除（再点一次取消选择） */
   const handleTogglePoi = useCallback(
-    (po: PoiSnapshot) => {
+    (po: PoiSnapshot, onlyAdd = false) => {
       setManualStops((prev) => {
         const hit = prev.find((s) => s.id === po.id);
-        if (hit) return prev.filter((s) => s.id !== po.id).map((s, i) => ({ ...s, order: i }));
+        if (hit) return onlyAdd ? prev : prev.filter((s) => s.id !== po.id).map((s, i) => ({ ...s, order: i }));
         return [
           ...prev,
           {
@@ -1148,6 +1149,8 @@ export default function UserApp({
             {/* 手动路线视图内容 */}
             {view === "manual" && (
               <>
+                <WantedPlaces key={user.id + ":" + dataSource} userId={user.id} city={primaryCity}
+                  source={dataSource} selectedIds={selectedStopIds} onAdd={poi => handleTogglePoi(poi, true)} />
                 <ManualRoute
                   city={selectedCities.join("、")}
                   days={days}
