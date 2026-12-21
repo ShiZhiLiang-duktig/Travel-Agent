@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveAiRouteVersion } from "../web/src/ai-route-version.ts";
-import { makeSnapshot, readSnapshots, writeSnapshots, SNAPSHOT_LIMIT, snapshotKey } from "../web/src/route-snapshots.ts";
+import { makeSnapshot, toggleSnapshotVisit, readSnapshots, writeSnapshots, SNAPSHOT_LIMIT, snapshotKey } from "../web/src/route-snapshots.ts";
 const route = (poi: string) => ({ label: "苏州", days: 1, total_cost: 10, items: [{
   poi, day: 1, start: "09:00", end: "10:00", city: "苏州", walking_min: 4, stairs: 0, indoor: "indoor", cost: 10,
   is_backup: false, source: "internal", privateExtra: "not stored",
@@ -75,4 +75,32 @@ test("manual snapshots do not invent dates, cannot save an empty plan, and rejec
   const snapshot = makeSnapshot(city, "manual", when, [])!;
   map.set(snapshotKey(7),JSON.stringify([{...snapshot,dates:{start:"",end:""}}]));
   assert.equal(readSnapshots(7,storage),null);
+});
+
+test("visit progress uses immutable stop positions even for duplicate names and different days", () => {
+  const base = route("同名地点");
+  const trip = {...base, days:3, items:[base.items[0], {...base.items[0], day:2}, {...base.items[0],day:2,start:"11:00"}]};
+  const original=makeSnapshot(trip,"manual",when,[])!;
+  const other=makeSnapshot(trip,"manual",when,[original])!;
+  const progress=toggleSnapshotVisit(toggleSnapshotVisit(original,1),2);
+  assert.deepEqual(progress.visited,[1,2]);
+  assert.equal(original.visited,undefined);
+  assert.equal(other.visited,undefined);
+  assert.deepEqual(progress.itinerary,original.itinerary);
+  const undo=toggleSnapshotVisit(progress,1);
+  assert.deepEqual(undo.visited,[2]);
+  for(const index of [-1,3,0.5,NaN]) assert.equal(toggleSnapshotVisit(undo,index),undo);
+  const map = new Map<string,string>();
+  const storage = () => ({getItem:(key: string)=>map.get(key)??null,setItem:map.set.bind(map)});
+  assert.ok(writeSnapshots(7,[undo,other],storage));
+  assert.deepEqual(readSnapshots(7,storage),[undo,other]);
+  assert.deepEqual(readSnapshots(8,storage),[]);
+  assert.equal(writeSnapshots(7,[progress,other],()=>{throw Error("quota")}),false);
+  assert.deepEqual(readSnapshots(7,storage),[undo,other]);
+  assert.ok(writeSnapshots(7,[other],storage));
+  assert.deepEqual(readSnapshots(7,storage),[other]);
+  for (const visited of [[0,0],[3],[-1],"2"]) {
+    map.set(snapshotKey(7),JSON.stringify([{...undo,visited}]));
+    assert.equal(readSnapshots(7,storage),null);
+  }
 });

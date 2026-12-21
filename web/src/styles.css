@@ -3786,3 +3786,8 @@ body {
 .trip-expenses-items li { flex-wrap: wrap; }
 .trip-expenses-items li > span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
 .trip-expenses-items li > button { margin-inline-start: 0; }
+
+.saved-trip-progress { margin: 12px 0; padding: 12px; border: 1px solid var(--line, #ccc); border-radius: 12px; }
+.saved-trip-progress h4 { margin-top: 0; }
+.saved-trip-progress select { max-width: 100%; }
+.saved-trip-progress p { overflow-wrap: anywhere; }

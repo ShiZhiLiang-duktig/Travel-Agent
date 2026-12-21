@@ -5,7 +5,7 @@ export const SNAPSHOT_LIMIT = 10;
 const ITEM_LIMIT = 100;
 export type SnapshotVersion = RouteVersion | "manual";
 type TripDates = { start: string; end: string };
-export type RouteSnapshot = { id: string; savedAt: string; version: SnapshotVersion; itinerary: ItineraryView; dates?: TripDates };
+export type RouteSnapshot = { id: string; savedAt: string; version: SnapshotVersion; itinerary: ItineraryView; dates?: TripDates; visited?: number[] };
 
 function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -50,18 +50,36 @@ export function makeSnapshot(route: ItineraryView, version: SnapshotVersion, sav
   };
 }
 
+/** Arrival marks use the immutable snapshot's stop positions, never place names. */
+export function toggleSnapshotVisit(record: RouteSnapshot, stop: number): RouteSnapshot {
+  if (!Number.isInteger(stop) || stop < 0 || stop >= record.itinerary.items.length ||
+      record.itinerary.items[stop].is_backup) return record;
+  const visited = record.visited ?? [];
+  return { ...record, visited: visited.includes(stop)
+    ? visited.filter(i => i !== stop) : [...visited, stop].sort((a, b) => a - b) };
+}
+
+function validVisits(record: RouteSnapshot): boolean {
+  if (record.visited === undefined) return true;
+  return Array.isArray(record.visited) && record.itinerary.items.every(i => !i.is_backup) &&
+    record.visited.length <= record.itinerary.items.length &&
+    new Set(record.visited).size === record.visited.length &&
+    record.visited.every(i => Number.isInteger(i) && i >= 0 && i < record.itinerary.items.length);
+}
+
 export function readSnapshots(userId: number, storage: StorageAccess = () => localStorage): RouteSnapshot[] | null {
   try {
     const records = JSON.parse(storage().getItem(snapshotKey(userId)) ?? "[]");
     if (!Array.isArray(records) || records.length > SNAPSHOT_LIMIT ||
       !records.every((s: RouteSnapshot) => s && typeof s.id === "string" &&
         typeof s.savedAt === "string" && Number.isFinite(Date.parse(s.savedAt)) &&
-        (s.version === "original" || s.version === "revised" || s.version === "manual") && validRoute(s.itinerary) &&
+        (s.version === "original" || s.version === "revised" || s.version === "manual") && validRoute(s.itinerary) && validVisits(s) &&
         (s.dates === undefined || (s.version === "manual" && validDates(s.dates)))) ||
       new Set(records.map(s => s.id)).size !== records.length) return null;
     return records.map(s => ({
       id: s.id, savedAt: s.savedAt, version: s.version, itinerary: displayRoute(s.itinerary),
       ...(s.dates ? { dates: { start: s.dates.start, end: s.dates.end } } : {}),
+      ...(s.visited ? { visited: [...s.visited] } : {}),
     }));
   } catch { return null; }
 }
