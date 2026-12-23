@@ -358,6 +358,22 @@ describe("[api] 只读分享：创建 / 公开查看 / 持久化", () => {
     createdSlug = j.slug;
   });
 
+  test("我的分享仅列出登录账号自己的元数据，不泄漏行程或其他账号", async () => {
+    const path = "/api/shares/mine";
+    assert.equal((await GET(path)).status, 401);
+    const createdByAdmin = await asJson(await POST("/api/share", { title: "管理端分享", itinerary }, adminToken));
+    const response = await GET(path + "?owner=admin", userToken);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const { shares } = await asJson(response);
+    assert.ok(shares.some((record: any) => record.slug === createdSlug && record.title === "苏州两日"));
+    assert.ok(!shares.some((record: any) => record.slug === createdByAdmin.slug));
+    assert.deepEqual(Object.keys(shares[0]).sort(), ["city", "created_at", "slug", "title"]);
+    const other = await asJson(await GET(path, adminToken));
+    assert.ok(other.shares.some((record: any) => record.slug === createdByAdmin.slug));
+    assert.ok(!other.shares.some((record: any) => record.slug === createdSlug));
+  });
+
   test("未登录访客可读取分享内容", async () => {
     const res = await GET(`/api/share/${createdSlug}`);
     assert.equal(res.status, 200);

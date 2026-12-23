@@ -616,3 +616,12 @@ export async function fetchWeather(
     return null;
   }
 }
+
+export async function fetchMyShares(): Promise<{
+  shares: { slug: string; title: string; city: string; created_at: string }[];
+  partial: boolean;
+}> {
+  const response = await apiFetch(`${BASE}/api/shares/mine`);
+  if (!response.ok) throw new Error("无法加载分享");
+  return response.json();
+}

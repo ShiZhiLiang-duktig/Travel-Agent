@@ -69,6 +69,7 @@ import { exportItineraryText } from "./export-utils";
 import BudgetPanel from "./components/BudgetPanel";
 import TripChecklist from "./components/TripChecklist";
 import TripJournal from "./components/TripJournal";
+import MyShares from "./components/MyShares";
 import TripExpenses from "./components/TripExpenses";
 import RouteSnapshots from "./components/RouteSnapshots";
 import WantedPlaces from "./components/WantedPlaces";
@@ -1003,6 +1004,7 @@ export default function UserApp({
 
         <TripChecklist scope={checklistScope} />
         <TripJournal scope={checklistScope} />
+        <MyShares key={"my-shares:" + user.id} />
         <TripExpenses scope={checklistScope} />
         {view === "ai" && <RouteSnapshots key={user.id} userId={user.id} itinerary={aiItinerary} version={aiRoute.version} />}
 

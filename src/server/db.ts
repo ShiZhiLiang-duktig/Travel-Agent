@@ -577,6 +577,23 @@ export async function dbGetShare(slug: string): Promise<ShareRow | null> {
   return rows[0] ?? null;
 }
 
+export interface ShareSummaryRow {
+  slug: string;
+  title: string | null;
+  city: string | null;
+  created_at: Date;
+}
+
+export async function dbListOwnerShares(owner: string): Promise<ShareSummaryRow[]> {
+  if (!ready) throw new Error("db not ready");
+  const { rows } = await getPool().query<ShareSummaryRow>(
+    `SELECT slug, payload->>'title' AS title, payload->>'city' AS city, created_at
+     FROM shares WHERE owner = $1 ORDER BY created_at DESC, slug LIMIT 50`,
+    [owner],
+  );
+  return rows;
+}
+
 /** 关闭连接池（测试/优雅退出用） */
 export async function closeDb(): Promise<void> {
   if (pool) {

@@ -99,7 +99,7 @@ import {
   getProfile,
   updateProfile,
 } from "./auth.js";
-import { saveShare, getShare } from "./shares.js";
+import { saveShare, getShare, listOwnerShares } from "./shares.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 前端构建产物目录（生产托管用）
@@ -257,6 +257,13 @@ app.post("/api/share", requireAuth(), async (c) => {
   } catch (err: any) {
     return c.json({ error: err?.message || String(err) }, 500);
   }
+});
+
+app.get("/api/shares/mine", requireAuth(), async (c) => {
+  const owner = currentUser(c)?.username;
+  if (!owner) return c.json({ error: "请先登录" }, 401);
+  c.header("Cache-Control", "no-store");
+  return c.json(await listOwnerShares(owner));
 });
 
 app.get("/api/share/:slug", async (c) => {

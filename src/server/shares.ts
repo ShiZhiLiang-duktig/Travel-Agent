@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isDbReady, dbSaveShare, dbGetShare } from "./db.js";
+import { isDbReady, dbSaveShare, dbGetShare, dbListOwnerShares } from "./db.js";
 
 /** 分享内容：行程快照 + 展示所需的元信息（不含用户隐私） */
 export interface SharePayload {
@@ -117,4 +117,26 @@ export async function getShare(slug: string): Promise<ShareRecord | null> {
   } catch {
     return null;
   }
+}
+
+export async function listOwnerShares(owner: string) {
+  const rows = new Map<string, { slug: string; title: string; city: string; created_at: string }>();
+  for (const record of memory.values()) {
+    if (record.owner !== owner) continue;
+    rows.set(record.slug, { slug: record.slug, title: record.payload.title, city: record.payload.city, created_at: record.created_at });
+  }
+  let partial = !isDbReady();
+  if (isDbReady()) {
+    try {
+      for (const record of await dbListOwnerShares(owner)) {
+        rows.set(record.slug, {
+          slug: record.slug, title: record.title ?? "", city: record.city ?? "",
+          created_at: new Date(record.created_at).toISOString(),
+        });
+      }
+    } catch { partial = true; }
+  }
+  const shares = [...rows.values()].sort((a, b) =>
+    b.created_at.localeCompare(a.created_at) || a.slug.localeCompare(b.slug)).slice(0, 50);
+  return { shares, partial };
 }
