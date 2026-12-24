@@ -3,9 +3,9 @@ import type { RouteVersion } from "./ai-route-version";
 
 export const SNAPSHOT_LIMIT = 10;
 const ITEM_LIMIT = 100;
-export type SnapshotVersion = RouteVersion | "manual";
+export type SnapshotVersion = RouteVersion | "manual" | "shared";
 type TripDates = { start: string; end: string };
-export type RouteSnapshot = { id: string; savedAt: string; version: SnapshotVersion; itinerary: ItineraryView; dates?: TripDates; visited?: number[] };
+export type RouteSnapshot = { id: string; savedAt: string; version: SnapshotVersion; itinerary: ItineraryView; dates?: TripDates; visited?: number[]; shareSlug?: string };
 
 function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -50,6 +50,29 @@ export function makeSnapshot(route: ItineraryView, version: SnapshotVersion, sav
   };
 }
 
+/** A sharing URL identifies an immutable public copy; never fetch an arbitrary URL. */
+export function parseShareLink(input: string, origin: string): string | null {
+  try {
+    const url = new URL(input.trim(), origin);
+    if (!["http:", "https:"].includes(url.protocol) || url.origin !== origin || url.username || url.password) return null;
+    return /^#\/s\/([A-Za-z0-9_-]{4,32})$/.exec(url.hash)?.[1] ?? null;
+  } catch { return null; }
+}
+
+/** Shared copies must not be mislabeled as the user's own verified route. */
+export function makeSharedSnapshot(payload: unknown, slug: string, savedAt: string, existing: RouteSnapshot[]): RouteSnapshot | null {
+  if (!/^[A-Za-z0-9_-]{4,32}$/.test(slug) || existing.some(s => s.shareSlug === slug)) return null;
+  const data = payload as { slug?: unknown; itinerary?: ItineraryView } | null;
+  if (!data || data.slug !== slug || !data.itinerary || !validRoute(data.itinerary)) return null;
+  const clock = /^(?:[01]?[0-9]|2[0-3]):[0-5][0-9]$/;
+  if (data.itinerary.label.length > 256 || !data.itinerary.items.every(item =>
+    item.poi.trim() && item.poi.length <= 256 && item.city.length <= 128 &&
+    item.indoor.length <= 32 && clock.test(item.start) && clock.test(item.end)
+  )) return null;
+  const record = makeSnapshot(data.itinerary, "shared", savedAt, existing);
+  return record ? { ...record, shareSlug: slug } : null;
+}
+
 /** Arrival marks use the immutable snapshot's stop positions, never place names. */
 export function toggleSnapshotVisit(record: RouteSnapshot, stop: number): RouteSnapshot {
   if (!Number.isInteger(stop) || stop < 0 || stop >= record.itinerary.items.length ||
@@ -73,13 +96,15 @@ export function readSnapshots(userId: number, storage: StorageAccess = () => loc
     if (!Array.isArray(records) || records.length > SNAPSHOT_LIMIT ||
       !records.every((s: RouteSnapshot) => s && typeof s.id === "string" &&
         typeof s.savedAt === "string" && Number.isFinite(Date.parse(s.savedAt)) &&
-        (s.version === "original" || s.version === "revised" || s.version === "manual") && validRoute(s.itinerary) && validVisits(s) &&
-        (s.dates === undefined || (s.version === "manual" && validDates(s.dates)))) ||
+        (s.version === "original" || s.version === "revised" || s.version === "manual" || s.version === "shared") && validRoute(s.itinerary) && validVisits(s) &&
+        (s.dates === undefined || (s.version === "manual" && validDates(s.dates))) &&
+        (s.version === "shared" ? typeof s.shareSlug === "string" && /^[A-Za-z0-9_-]{4,32}$/.test(s.shareSlug) : s.shareSlug === undefined)) ||
       new Set(records.map(s => s.id)).size !== records.length) return null;
     return records.map(s => ({
       id: s.id, savedAt: s.savedAt, version: s.version, itinerary: displayRoute(s.itinerary),
       ...(s.dates ? { dates: { start: s.dates.start, end: s.dates.end } } : {}),
       ...(s.visited ? { visited: [...s.visited] } : {}),
+      ...(s.shareSlug ? { shareSlug: s.shareSlug } : {}),
     }));
   } catch { return null; }
 }

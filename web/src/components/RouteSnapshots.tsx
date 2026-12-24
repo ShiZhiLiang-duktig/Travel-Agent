@@ -1,12 +1,12 @@
 import { useId, useState } from "react";
-import type { ItineraryView } from "../api";
-import { makeSnapshot, readSnapshots, SNAPSHOT_LIMIT, writeSnapshots, toggleSnapshotVisit, type SnapshotVersion, type RouteSnapshot } from "../route-snapshots";
+import { fetchShare, type ItineraryView } from "../api";
+import { makeSharedSnapshot, parseShareLink, makeSnapshot, readSnapshots, SNAPSHOT_LIMIT, writeSnapshots, toggleSnapshotVisit, type SnapshotVersion, type RouteSnapshot } from "../route-snapshots";
 import { sortItineraryItems } from "../route-utils";
 import ItineraryTimeline from "./ItineraryTimeline";
 import ReplanChangeReview from "./ReplanChangeReview";
 
 const versionName = (version: SnapshotVersion) =>
-  version === "manual" ? "手动行程" : version === "revised" ? "已核验重规划" : "原行程";
+  version === "shared" ? "共享行程（未核验）" : version === "manual" ? "手动行程" : version === "revised" ? "已核验重规划" : "原行程";
 
 function snapshotLabel(record: RouteSnapshot): string {
   if (record.version !== "manual") return record.itinerary.label + " · " + versionName(record.version);
@@ -55,6 +55,38 @@ export default function RouteSnapshots({ userId, itinerary, version, manualDates
   const comparisonSelectId = useId();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [shareInput, setShareInput] = useState("");
+  const [shareLoading, setShareLoading] = useState(false);
+  const [sharePreview, setSharePreview] = useState<RouteSnapshot | null>(null);
+  const [shareError, setShareError] = useState("");
+  const shareInputId = useId();
+  const loadSharedRoute = async () => {
+    setSharePreview(null); setShareError("");
+    const slug = parseShareLink(shareInput, location.origin);
+    if (!slug) { setShareError("请输入当前途稳网站的有效分享链接。"); return; }
+    setShareLoading(true);
+    try {
+      const data = await fetchShare(slug);
+      const preview = makeSharedSnapshot(data, slug, new Date().toISOString(), []);
+      if (!preview) { setShareError("分享的行程不完整或超出存档限制。"); return; }
+      setSharePreview(preview);
+    } catch { setShareError("无法读取分享，可能已失效或暂时不可用。请检查链接后重试。"); }
+    finally { setShareLoading(false); }
+  };
+  const saveSharedRoute = () => {
+    if (!sharePreview?.shareSlug) return;
+    setShareError("");
+    const fresh = readSnapshots(userId);
+    if (!fresh) { setShareError("无法读取现有存档，未覆盖任何记录。请重试。"); return; }
+    if (fresh.some(record => record.shareSlug === sharePreview.shareSlug)) {
+      setRecords(fresh); setShareError("这条共享行程已保存，无需重复添加。"); return;
+    }
+    if (fresh.length >= SNAPSHOT_LIMIT) { setShareError("存档已满，请删除旧记录后再保存。"); return; }
+    const record = makeSharedSnapshot({ slug: sharePreview.shareSlug, itinerary: sharePreview.itinerary }, sharePreview.shareSlug, new Date().toISOString(), fresh);
+    if (!record) { setShareError("该共享行程无法保存。"); return; }
+    if (!persist([record, ...fresh], "已保存共享行程（未核验）。")) return;
+    setSelected(record.id); setComparisonId(""); setSharePreview(null); setShareInput("");
+  };
   const active = records?.find(record => record.id === selected);
   const comparison = records?.find(record => record.id === comparisonId && record.id !== selected);
   const persist = (next: NonNullable<typeof records>, success: string) => {
@@ -70,7 +102,7 @@ export default function RouteSnapshots({ userId, itinerary, version, manualDates
   };
   return <section className="glass trip-checklist" aria-label="已保存行程">
     <h3>已保存行程</h3>
-    <p className="trip-checklist-note">在这里回看 AI 或手动行程的只读时间线，不会替换草稿。仅按账号存于当前浏览器，不同步或分享，不包含清单、支出和城际交通估算。</p>
+    <p className="trip-checklist-note">在这里回看 AI、手动或共享行程的只读时间线，不会替换草稿。仅按账号存于当前浏览器，不同步或分享，不包含清单、支出和城际交通估算。</p>
     {records === null ? <>
       <p role="alert">无法读取已保存的行程，暂不覆盖原记录。</p>
       <button type="button" className="btn-ghost" onClick={() => setRecords(readSnapshots(userId))}>重新读取</button>
@@ -82,6 +114,20 @@ export default function RouteSnapshots({ userId, itinerary, version, manualDates
           persist([entry, ...records], "已保存" + versionName(version) + "。");
         }}>{version === "manual" ? "保存当前手动行程" : "保存当前版本：" + versionName(version)}</button> :
         <p>{version === "manual" ? "点「应用为行程」后，即可保存当前手动行程。" : "生成可用行程后，可保存当前选择的版本。"}</p>}
+      <details className="trip-checklist-note">
+        <summary>导入好友分享行程</summary>
+        <p>粘贴途稳分享链接，预览后保存到当前账号的本机存档。该行程未经你的约束核验，不会替换草稿或重新分享。</p>
+        <label htmlFor={shareInputId}>分享链接</label>{" "}
+        <input id={shareInputId} value={shareInput} disabled={shareLoading} maxLength={2048}
+          onChange={event => { setShareInput(event.target.value); setSharePreview(null); setShareError(""); }} />
+        <button type="button" className="btn-ghost" disabled={shareLoading || !shareInput.trim()} onClick={() => void loadSharedRoute()}>预览分享</button>
+        {shareLoading && <p role="status">正在读取分享…</p>}
+        {shareError && <p role="alert">{shareError}</p>}
+        {sharePreview && <>
+          <ItineraryTimeline title="共享行程预览（未核验）" itinerary={sharePreview.itinerary} />
+          <button type="button" className="btn-ghost" onClick={saveSharedRoute}>保存这份共享行程</button>
+        </>}
+      </details>
       {records.length >= SNAPSHOT_LIMIT && <p>最多保存 10 份，删除旧记录后可以再保存。</p>}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}

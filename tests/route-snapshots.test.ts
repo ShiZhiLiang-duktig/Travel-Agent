@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveAiRouteVersion } from "../web/src/ai-route-version.ts";
-import { makeSnapshot, toggleSnapshotVisit, readSnapshots, writeSnapshots, SNAPSHOT_LIMIT, snapshotKey } from "../web/src/route-snapshots.ts";
+import { makeSharedSnapshot, parseShareLink, makeSnapshot, toggleSnapshotVisit, readSnapshots, writeSnapshots, SNAPSHOT_LIMIT, snapshotKey } from "../web/src/route-snapshots.ts";
 const route = (poi: string) => ({ label: "苏州", days: 1, total_cost: 10, items: [{
   poi, day: 1, start: "09:00", end: "10:00", city: "苏州", walking_min: 4, stairs: 0, indoor: "indoor", cost: 10,
   is_backup: false, source: "internal", privateExtra: "not stored",
@@ -103,4 +103,27 @@ test("visit progress uses immutable stop positions even for duplicate names and 
     map.set(snapshotKey(7),JSON.stringify([{...undo,visited}]));
     assert.equal(readSnapshots(7,storage),null);
   }
+});
+
+test("shared links are local and only a valid public snapshot for that slug can be copied", () => {
+  const origin = "https://travel.example";
+  assert.equal(parseShareLink(origin + "/base/#/s/Abcd_9", origin), "Abcd_9");
+  assert.equal(parseShareLink("#/s/Abcd_9", origin), "Abcd_9");
+  for (const bad of ["https://evil.example/#/s/Abcd_9", "blob:https://travel.example/id#/s/Abcd_9", "https://user@travel.example/#/s/Abcd_9", "#/s/x", "#/s/Abcd_9/extra"])
+    assert.equal(parseShareLink(bad, origin), null, bad);
+  const itinerary = route("博物馆");
+  const payload = { slug: "Abcd_9", itinerary, expense: "private", startDate: "2026-12-19" };
+  const saved = makeSharedSnapshot(payload, "Abcd_9", when, [])!;
+  assert.equal(saved.version, "shared");
+  assert.equal(saved.shareSlug, "Abcd_9");
+  assert.doesNotMatch(JSON.stringify(saved), /private|internal|2026-12-19/);
+  assert.equal(makeSharedSnapshot(payload, "Other", when, []), null);
+  assert.equal(makeSharedSnapshot(payload, "Abcd_9", when, [saved]), null);
+  assert.equal(makeSharedSnapshot(payload, "Abcd_9", when, Array(SNAPSHOT_LIMIT).fill(saved)), null);
+  itinerary.items[0].start = "not a time";
+  assert.equal(makeSharedSnapshot(payload, "Abcd_9", when, []), null);
+  const storage = () => ({ getItem: (key: string) => key === snapshotKey(1) ? JSON.stringify([saved]) : null,
+    setItem: () => {} });
+  assert.deepEqual(readSnapshots(1, storage), [saved]);
+  assert.deepEqual(readSnapshots(2, storage), []);
 });
