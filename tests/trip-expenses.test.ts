@@ -42,3 +42,30 @@ test("unreadable or malformed ledgers are distinct from empty; storage failure i
     assert.equal(readExpenses("key", storage), null);
   }
 });
+
+import { calculateSettlement } from "../web/src/expense-settlement.ts";
+
+test("shared-expense settlement allocates exact cents and suggests only debtor-to-creditor transfers", () => {
+  const result = calculateSettlement(3, [{cents:1000,payer:0},{cents:201,payer:1}])!;
+  assert.equal(result.total,1201);
+  assert.deepEqual(result.members, [
+    {paid:1000,share:401,balance:599},
+    {paid:201,share:400,balance:-199},
+    {paid:0,share:400,balance:-400},
+  ]);
+  assert.deepEqual(result.transfers,[{from:1,to:0,cents:199},{from:2,to:0,cents:400}]);
+  const balanced=calculateSettlement(2,[{cents:200,payer:0},{cents:200,payer:1}])!;
+  assert.deepEqual(balanced.transfers,[]);
+  const multi=calculateSettlement(4,[{cents:99,payer:0},{cents:200,payer:2}])!;
+  const balances=multi.members.map(m=>m.balance);
+  for(const t of multi.transfers) { assert.ok(t.cents > 0); balances[t.from]+=t.cents; balances[t.to]-=t.cents; }
+  assert.deepEqual(balances,[0,0,0,0]);
+  assert.equal(multi.members.reduce((sum,m)=>sum+m.share,0),299);
+});
+
+test("split validates participants, selected expenses, and explicit payer",()=>{
+  for(const count of [0,1,13,2.5,NaN]) assert.equal(calculateSettlement(count,[{cents:1,payer:0}]),null);
+  assert.equal(calculateSettlement(2,[]),null);
+  for(const expense of [{cents:1,payer:-1},{cents:1,payer:2},{cents:1,payer:0.5},{cents:1.1,payer:0},{cents:0,payer:0},{cents:100_000_000,payer:0}]) assert.equal(calculateSettlement(2,[expense]),null);
+  assert.deepEqual(calculateSettlement(3,[{cents:1,payer:0}])!.members.map(m=>m.share),[1,0,0]);
+});

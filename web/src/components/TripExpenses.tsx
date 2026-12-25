@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import ExpenseSettlement from "./ExpenseSettlement";
 import type { ChecklistScope } from "../trip-checklist";
 import { expenseCents, expenseKey, expenseYuan, MAX_EXPENSES, readExpenses, writeExpenses, type Expense } from "../trip-expenses";
 
@@ -14,6 +15,7 @@ export default function TripExpenses({ scope }: { scope: ChecklistScope | null }
 function Ledger({ scope }: { scope: ChecklistScope }) {
   const key = expenseKey(scope);
   const [entries, setEntries] = useState(() => readExpenses(key));
+  const [revision, setRevision] = useState(0);
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
@@ -34,6 +36,7 @@ function Ledger({ scope }: { scope: ChecklistScope }) {
     }
     setError("");
     setEntries(next);
+    setRevision(value => value + 1);
     return true;
   }
 
@@ -78,6 +81,7 @@ function Ledger({ scope }: { scope: ChecklistScope }) {
             onClick={() => save(entries.filter((_, i) => index !== i))}>删除</button>
         </li>
       ))}</ul> : <p>还没有记录支出。</p>}
+      <ExpenseSettlement key={revision} entries={entries} />
     </>}
   </>;
 }
