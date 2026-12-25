@@ -4,6 +4,7 @@ import { makeSharedSnapshot, parseShareLink, makeSnapshot, readSnapshots, SNAPSH
 import { sortItineraryItems } from "../route-utils";
 import ItineraryTimeline from "./ItineraryTimeline";
 import ReplanChangeReview from "./ReplanChangeReview";
+import SharedStopPicker, { type SharedStopDraft } from "./SharedStopPicker";
 
 const versionName = (version: SnapshotVersion) =>
   version === "shared" ? "共享行程（未核验）" : version === "manual" ? "手动行程" : version === "revised" ? "已核验重规划" : "原行程";
@@ -45,9 +46,10 @@ function TripVisitProgress({ record, onToggle }: { record: RouteSnapshot; onTogg
   </div>;
 }
 
-export default function RouteSnapshots({ userId, itinerary, version, manualDates }: {
+export default function RouteSnapshots({ userId, itinerary, version, manualDates, sharedStopDraft }: {
   userId: number; itinerary: ItineraryView | null; version: SnapshotVersion | null;
   manualDates?: { start: string; end: string };
+  sharedStopDraft?: SharedStopDraft;
 }) {
   const [records, setRecords] = useState(() => readSnapshots(userId));
   const [selected, setSelected] = useState<string | null>(null);
@@ -144,6 +146,9 @@ export default function RouteSnapshots({ userId, itinerary, version, manualDates
         </li>
       ))}</ul> : <p>还没有已保存的行程。</p>}
       {active && <>
+        {active.version === "shared" && sharedStopDraft && <SharedStopPicker
+          key={JSON.stringify([userId, active.id, sharedStopDraft.source, sharedStopDraft.cities, manualDates, sharedStopDraft.days])}
+          record={active} userId={userId} draft={sharedStopDraft} />}
         <TripVisitProgress key={"visits:" + active.id} record={active} onToggle={index => {
           // Save snapshot metadata and route together: delete removes progress, and a quota error leaves both untouched.
           persist(records.map(r => r.id === active.id ? toggleSnapshotVisit(r, index) : r), "游览进度已更新。");

@@ -86,5 +86,5 @@ export default function App() {
   if (user.role === "admin") {
     return <AdminApp user={user} onLogout={handleLogout} />;
   }
-  return <UserApp user={user} onLogout={handleLogout} />;
+  return <UserApp key={user.id} user={user} onLogout={handleLogout} />;
 }

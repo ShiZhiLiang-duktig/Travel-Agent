@@ -3791,3 +3791,9 @@ body {
 .saved-trip-progress h4 { margin-top: 0; }
 .saved-trip-progress select { max-width: 100%; }
 .saved-trip-progress p { overflow-wrap: anywhere; }
+
+.shared-stop-picker { margin: 12px 0; overflow-wrap: anywhere; }
+.shared-stop-options { list-style: none; padding: 0; max-height: 360px; overflow: auto; }
+.shared-stop-options > li { margin: 8px 0; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.shared-stop-picker select { max-width: 100%; margin-bottom: 6px; }
+.shared-stop-resolution { margin: 6px 0 0 20px; }

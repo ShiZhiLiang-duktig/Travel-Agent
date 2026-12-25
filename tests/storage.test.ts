@@ -162,3 +162,27 @@ describe("旅行偏好刷新即清空", () => {
     assert.deepEqual(storage.loadFavorites(), ["p1", "p3"]);
   });
 });
+
+test("authenticated draft keys isolate accounts and leave the legacy unowned draft untouched", () => {
+  mem.clear();
+  const legacy = JSON.stringify({...session(),cities:["旧数据"],prefs:chosenPrefs()});
+  mem.set(SESSION_KEY,legacy);
+  assert.equal(storage.hasLegacyDraft(),true);
+  assert.equal(storage.loadSession(7),null);
+  const alice = {...session(),view:"manual" as const, cities:["苏州"],manualStops:[{id:"s",name:"博物馆",lat:31.2,lng:120.5,day:2,order:1}]};
+  assert.equal(storage.saveSession(alice,7),true);
+  const oldSetter = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("quota"); };
+  try {
+    assert.equal(storage.saveSession({...alice,manualStops:[]},7),false);
+  } finally { localStorage.setItem = oldSetter; }
+  assert.deepEqual(storage.loadSession(7),alice);
+  assert.equal(storage.loadSession(8),null);
+  const bob = {...session(),cities:["上海"]};
+  storage.saveSession(bob,8);
+  assert.deepEqual(storage.loadSession(8),bob);
+  storage.clearSession(7);
+  assert.equal(storage.loadSession(7),null);
+  assert.deepEqual(storage.loadSession(8),bob);
+  assert.equal(mem.get(SESSION_KEY),legacy);
+});

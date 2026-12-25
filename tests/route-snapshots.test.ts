@@ -127,3 +127,29 @@ test("shared links are local and only a valid public snapshot for that slug can 
   assert.deepEqual(readSnapshots(1, storage), [saved]);
   assert.deepEqual(readSnapshots(2, storage), []);
 });
+
+test("shared-stop reuse resolves only explicit same-name local candidates and appends without copying shared fields", async () => {
+  const { sharedStopCandidates, previewSharedStops } = await import("../web/src/shared-stop-import.ts");
+  const shared = makeSharedSnapshot({slug:"Abcd_9", itinerary:route("博物馆")}, "Abcd_9", when, [])!;
+  const before = JSON.stringify(shared);
+  const suzhou = {id:"s",name:"博物馆",city:"苏州",category:"景点",lat:31.2,lng:120.5,price_per_person:25,visit_minutes:90};
+  const shanghai = {...suzhou,id:"sh",city:"上海",lat:31.1,lng:121.4};
+  const other = {...suzhou,id:"x",name:"另一博物馆"};
+  const bad = {...suzhou,id:"bad",lat:NaN};
+  assert.deepEqual(sharedStopCandidates(shared.itinerary.items[0].poi,"苏州",[suzhou,shanghai,suzhou,other,bad]),[suzhou]);
+  assert.deepEqual(sharedStopCandidates("博物馆","上海",[suzhou,shanghai]),[shanghai]);
+  assert.deepEqual(sharedStopCandidates("未知","苏州",[suzhou]),[]);
+  const draft = [{id:"original",name:"平江路",city:"苏州",day:1,order:4,lat:31.3,lng:120.6}];
+  const oldDraft = JSON.stringify(draft);
+  const preview = previewSharedStops(draft,[shanghai,suzhou,suzhou],2,2,["苏州","上海"]);
+  assert.equal(preview.duplicates,1);
+  assert.equal(preview.invalid,0);
+  assert.deepEqual(preview.additions.map(stop=>[stop.id,stop.day,stop.order,stop.cost,stop.visit_minutes]),[["sh",2,5,25,90],["s",2,6,25,90]]);
+  assert.equal(preview.additions[0].lng,121.4);
+  assert.equal(preview.additions[0].walking_minutes,undefined);
+  assert.equal(JSON.stringify(draft),oldDraft);
+  assert.equal(JSON.stringify(shared),before);
+  assert.equal(previewSharedStops([...draft,...preview.additions],[shanghai],2,2,["上海"]).duplicates,1);
+  assert.equal(previewSharedStops(draft,[shanghai],3,2,["上海"]).invalid,1);
+  assert.equal(previewSharedStops(draft,[shanghai],1,2,["苏州"]).invalid,1);
+});

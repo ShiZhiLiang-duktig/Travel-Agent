@@ -31,11 +31,13 @@ function readJson<T>(key: string): T | null {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* 隐私模式 / 配额不足时静默降级为内存态 */
+    /* 普通草稿仍可内存使用；需要原子保存的操作可显式检查返回值。 */
+    return false;
   }
 }
 
@@ -44,8 +46,15 @@ function strArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
-export function loadSession(): SavedSession | null {
-  const raw = readJson<Record<string, unknown>>(SESSION_KEY);
+// Old unscoped drafts have no provable owner; do not silently transfer them between accounts.
+const sessionKey = (userId?: number) => userId === undefined ? SESSION_KEY : `${SESSION_KEY}:${userId}`;
+export function hasLegacyDraft(): boolean {
+  try { return localStorage.getItem(SESSION_KEY) !== null; } catch { return false; }
+}
+
+export function loadSession(userId?: number): SavedSession | null {
+  const key = sessionKey(userId);
+  const raw = readJson<Record<string, unknown>>(key);
   if (!raw || typeof raw !== "object") return null;
 
   const session: SavedSession = {
@@ -58,19 +67,19 @@ export function loadSession(): SavedSession | null {
 
   // 迁移：旧版本把偏好一起存了，就地重写一遍把 prefs / extra 抹掉，
   // 否则历史选择会一直留在 localStorage 里（虽然不再被读取，也没必要留着）。
-  if ("prefs" in raw || "extra" in raw) writeJson(SESSION_KEY, session);
+  if ("prefs" in raw || "extra" in raw) writeJson(key, session);
 
   return session;
 }
 
-export function saveSession(s: SavedSession): void {
-  writeJson(SESSION_KEY, s);
+export function saveSession(s: SavedSession, userId?: number): boolean {
+  return writeJson(sessionKey(userId), s);
 }
 
 /** 「清空」：连本地草稿一起删除，刷新后不会恢复旧选择 */
-export function clearSession(): void {
+export function clearSession(userId?: number): void {
   try {
-    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(sessionKey(userId));
   } catch {
     /* 忽略：隐私模式下本来也读不到 */
   }

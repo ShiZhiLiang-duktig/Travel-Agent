@@ -74,7 +74,7 @@ import TripExpenses from "./components/TripExpenses";
 import RouteSnapshots from "./components/RouteSnapshots";
 import WantedPlaces from "./components/WantedPlaces";
 import { tripChecklistScope } from "./trip-checklist";
-import { loadSession, saveSession, clearSession, type SavedSession } from "./storage";
+import { loadSession, saveSession, clearSession, hasLegacyDraft, type SavedSession } from "./storage";
 
 type View = "ai" | "manual";
 
@@ -135,7 +135,8 @@ export default function UserApp({
   onLogout: () => void;
 }) {
   // 恢复上次未完成的输入（只读恢复用户自己的表单，不回放 Agent 运行产物）
-  const [restored] = useState(() => loadSession());
+  const [restored] = useState(() => loadSession(user.id));
+  const [legacyDraftNotice] = useState(() => !restored && hasLegacyDraft());
   const [view, setView] = useState<View>(restored?.view || "ai");
 
   const [models, setModels] = useState<ModelOption[]>([]);
@@ -382,12 +383,12 @@ export default function UserApp({
       hydratedRef.current = true;
       return;
     }
-    saveSession(sessionRef.current);
-  }, [view, selectedCities, startDate, endDate, manualStops]);
+    saveSession(sessionRef.current, user.id);
+  }, [user.id, view, selectedCities, startDate, endDate, manualStops]);
 
   // 刷新 / 关闭标签 / 切后台时同步补写，杜绝「刚选完就刷新」丢草稿
   useEffect(() => {
-    const flush = () => saveSession(sessionRef.current);
+    const flush = () => saveSession(sessionRef.current, user.id);
     const onHidden = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -399,7 +400,7 @@ export default function UserApp({
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onHidden);
     };
-  }, []);
+  }, [user.id]);
 
   /** 切换数据源：中止规划并清空与之相关的选择与结果，避免本地/线上数据混用 */
   const handleDataSourceChange = (next: DataSource) => {
@@ -830,7 +831,7 @@ export default function UserApp({
     setRequirementExtra("");
     setManualStops([]);
     // 连本地草稿一起删除：刷新后不会把刚清掉的选择又恢复回来
-    clearSession();
+    clearSession(user.id);
   };
 
   /** 切换视图：中止进行中的规划，重置目的地城市 / 日期，并清空另一个视图遗留的结果 */
@@ -989,6 +990,7 @@ export default function UserApp({
           </p>
         </div>
 
+        {legacyDraftNotice && <p className="notice-line">检测到旧版未区分账号的本机草稿，原数据仍保留。为避免读到其他账号的行程，不自动载入；新草稿仅保存在当前账号下。</p>}
         <ControlPanel
           cities={selectedCities}
           setCities={setSelectedCities}
@@ -1212,7 +1214,17 @@ export default function UserApp({
                   </>
                 )}
                 <RouteSnapshots key={user.id} userId={user.id} itinerary={manualItinerary} version="manual"
-                  manualDates={{ start: startDate, end: endDate }} />
+                  manualDates={{ start: startDate, end: endDate }}
+                  sharedStopDraft={{ source: dataSource, cities: selectedCities, days, stops: manualStops, blocked: running || !!proposal,
+                    onAppend: additions => {
+                      // Save the complete current account draft first. A quota failure must leave the draft and preview intact.
+                      const next = [...manualStops, ...additions];
+                      const nextSession = { ...sessionRef.current, manualStops: next };
+                      if (dataSource !== "local" || !saveSession(nextSession, user.id)) return false;
+                      sessionRef.current = nextSession;
+                      setManualStops(next);
+                      return true;
+                    } }} />
               </>
             )}
         </main>
