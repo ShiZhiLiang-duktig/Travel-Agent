@@ -51,6 +51,7 @@ import type { AuthUser } from "./auth";
 import { transportModeLabel, HOT_SCENIC_BY_CITY } from "./meta";
 import TopBar from "./components/TopBar";
 import ControlPanel from "./components/ControlPanel";
+import { holidayApplyError, type HolidaySelection } from "./holiday-calendar";
 import IntercityPanel from "./components/IntercityPanel";
 import ProfileModal from "./components/ProfileModal";
 import PreferencePanel from "./components/PreferencePanel";
@@ -583,6 +584,32 @@ export default function UserApp({
   /** 路线优化时传入的起始顺序（本地 2-opt 结果），避免与 setState 异步打架 */
   const optimizeBaseRef = useRef<ManualStop[] | null>(null);
 
+  // 假期预览单次提交：先检查现有分天并落盘，再更新表单和失效旧规划。
+  const applyHoliday = (selection: HolidaySelection): string => {
+    if (running || abortRef.current || proposal) return "规划运行中或有待处理提案，请先结束后重试。";
+    const validation = holidayApplyError(selection, todayStr(), manualStops.map(stop => stop.day));
+    if (validation) return validation;
+    if (selection.start === startDate && selection.end === endDate) return "日期没有改变。";
+    const nextSession = { ...sessionRef.current, startDate: selection.start, endDate: selection.end };
+    if (!saveSession(nextSession, user.id)) return "浏览器未能保存新日期，原草稿及结果未改变。请检查存储后重试。";
+    sessionRef.current = nextSession;
+    // 旧天气请求即使在下一次 effect 清理前完成也不能写回。
+    ++weatherReqRef.current;
+    setWeather([]);
+    setStartDate(selection.start);
+    setEndDate(selection.end);
+    setEvents([]);
+    setItinerary(null);
+    clearRevision();
+    setStressDetail(null);
+    setMetrics(null);
+    setManualItinerary(null);
+    setError(null);
+    setAdjustNotice("");
+    // 城际报价已按起讫/日期的 key 过滤，日期变化后由现有 effect 重新拉取。
+    return "";
+  };
+
   const handleRun = async () => {
     const isOptimize = runKindRef.current === "optimize";
     // 出行人群必选：按钮已禁用，这里静默拦截，不再弹提示
@@ -991,7 +1018,7 @@ export default function UserApp({
         </div>
 
         {legacyDraftNotice && <p className="notice-line">检测到旧版未区分账号的本机草稿，原数据仍保留。为避免读到其他账号的行程，不自动载入；新草稿仅保存在当前账号下。</p>}
-        <ControlPanel
+        <ControlPanel key={view}
           cities={selectedCities}
           setCities={setSelectedCities}
           cityOptions={cityOptions}
@@ -1002,6 +1029,10 @@ export default function UserApp({
           setEndDate={setEndDate}
           days={days}
           showCities={view === "ai"}
+          holidayPlacedDays={manualStops.map(stop => stop.day)}
+          holidayBlocked={running || !!proposal}
+          holidayHasResult={!!(itinerary || revision || manualItinerary || events.length || metrics || stressDetail)}
+          onHolidayApply={applyHoliday}
         />
 
         <TripChecklist scope={checklistScope} />

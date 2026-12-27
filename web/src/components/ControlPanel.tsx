@@ -1,5 +1,7 @@
 /** 行程表单：出发城市（在线搜索）+ 目的地城市（可多选跨城）+ 出发 / 结束日期 + 动态天数 */
 import { Select, DatePicker } from "@douyinfe/semi-ui";
+import HolidayPicker from "./HolidayPicker";
+import type { HolidaySelection } from "../holiday-calendar";
 
 interface Props {
   cities: string[];
@@ -13,6 +15,10 @@ interface Props {
   days: number;
   /** 手动路线模式：目的地城市改为地图上直接选点，隐藏城市选择 */
   showCities?: boolean;
+  holidayPlacedDays: readonly number[];
+  holidayBlocked: boolean;
+  holidayHasResult: boolean;
+  onHolidayApply: (selection: HolidaySelection) => string;
 }
 
 /** 本地时区格式化（YYYY-MM-DD） */
@@ -91,6 +97,9 @@ export default function ControlPanel(p: Props) {
       ) : (
         <div className="trip-duration trip-duration-idle">请先选择出发与结束日期</div>
       )}
+      <HolidayPicker today={today} startDate={p.startDate} endDate={p.endDate}
+        placedDays={p.holidayPlacedDays} blocked={p.holidayBlocked} hasResult={p.holidayHasResult}
+        onApply={p.onHolidayApply} />
     </section>
   );
 }

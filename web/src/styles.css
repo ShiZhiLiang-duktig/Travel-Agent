@@ -3797,3 +3797,11 @@ body {
 .shared-stop-options > li { margin: 8px 0; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .shared-stop-picker select { max-width: 100%; margin-bottom: 6px; }
 .shared-stop-resolution { margin: 6px 0 0 20px; }
+
+.holiday-picker { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; overflow-wrap: anywhere; }
+.holiday-picker summary { cursor: pointer; font-weight: 600; }
+.holiday-picker p { margin: 8px 0; color: var(--text-2); }
+.holiday-picker .holiday-note { font-size: .875rem; }
+.holiday-picker select { display: block; max-width: 100%; width: 100%; min-width: 0; margin: 4px 0 8px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--surface, transparent); }
+.holiday-date-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; }
+.holiday-actions { display: flex; flex-wrap: wrap; gap: 8px; }
