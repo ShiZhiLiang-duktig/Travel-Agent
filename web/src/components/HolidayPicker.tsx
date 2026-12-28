@@ -69,7 +69,7 @@ export default function HolidayPicker(p: Props) {
       </div>
       <p>当前日期：{p.startDate && p.endDate ? p.startDate + " 至 " + p.endDate : "未选完整日期"}。</p>
       {n > 0 && <p>拟使用：{draft.start} 至 {draft.end}（{n} 天）。</p>}
-      <p className="holiday-note">确认前不改变草稿。确认后保留城市、偏好和手动选点，日期范围关联的清单、账本和日记会切换至对应范围，旧记录及已保存行程不会删除。</p>
+      <p className="holiday-note">确认前不改变草稿。确认后保留城市、偏好和手动选点，日期范围关联的清单、账本、日记和预约事项会切换至对应范围，旧记录及已保存行程不会删除。</p>
       {p.hasResult && !unchanged && <p role="status">确认更改日期会清除本次未保存的生成结果（含重规划、指标或手动行程卡），需要重新生成/应用；可先保存所需行程。</p>}
       {p.blocked && <p role="status">规划运行中或有待处理提案，暂不能更改日期。</p>}
       {validation && <p role="status">{validation}</p>}

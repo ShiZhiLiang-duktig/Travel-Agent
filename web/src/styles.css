@@ -3805,3 +3805,14 @@ body {
 .holiday-picker select { display: block; max-width: 100%; width: 100%; min-width: 0; margin: 4px 0 8px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--surface, transparent); }
 .holiday-date-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; }
 .holiday-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Structured, private reservation planner */
+.reservation-form { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0; }
+.reservation-form input, .reservation-form select { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: var(--text); }
+.reservation-form > .reservation-actions { grid-column: 1 / -1; }
+.reservation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.reservation-items { margin-top: 8px; }
+.reservation-items li { flex-wrap: wrap; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.reservation-summary { display: flex; flex: 1 1 12rem; flex-direction: column; gap: 4px; overflow-wrap: anywhere; min-width: 0; }
+.reservation-summary span { font-size: .875rem; color: var(--text-2); }
+@media (max-width: 480px) { .reservation-form { grid-template-columns: minmax(0, 1fr); } }
