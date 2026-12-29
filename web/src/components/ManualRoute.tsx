@@ -74,7 +74,7 @@ export default function ManualRoute(p: Props) {
   };
 
   return (
-    <section className="manual-route glass fade-up">
+    <section id="manual-route-editor" tabIndex={-1} className="manual-route glass fade-up">
       <div className="section-title">
         <span className="accent-bar" />
         <h3>已选路线</h3>

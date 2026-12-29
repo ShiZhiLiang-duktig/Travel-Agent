@@ -71,6 +71,7 @@ import BudgetPanel from "./components/BudgetPanel";
 import TripChecklist from "./components/TripChecklist";
 import TripJournal from "./components/TripJournal";
 import TripReservations from "./components/TripReservations";
+import { currentReviewItinerary } from "./reservation-review";
 import MyShares from "./components/MyShares";
 import TripExpenses from "./components/TripExpenses";
 import RouteSnapshots from "./components/RouteSnapshots";
@@ -208,6 +209,7 @@ export default function UserApp({
   // 手动路线状态
   const [manualStops, setManualStops] = useState<ManualStop[]>(restored?.manualStops || []);
   const [manualItinerary, setManualItinerary] = useState<ItineraryView | null>(null);
+  const [manualReviewScopeKey, setManualReviewScopeKey] = useState<string | null>(null);
 
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<StreamEvent[]>([]);
@@ -443,6 +445,17 @@ export default function UserApp({
     startDate,
     endDate,
   );
+
+  // A manual timeline must be explicitly applied for the exact dated trip before
+  // review. The existing auto-update effect can temporarily leave old displayed
+  // items behind; compare against current local inputs before showing any cues.
+  const scopeKey = checklistScope?.key ?? null;
+  useEffect(() => { setManualReviewScopeKey(old => old === scopeKey ? old : null); }, [scopeKey]);
+  const manualReview = view === "manual"
+    ? currentReviewItinerary(checklistScope, manualReviewScopeKey, manualItinerary,
+        manualItinerary && manualReviewScopeKey === scopeKey
+          ? buildManualItinerary(manualStops, cityLabel, days, { travelers: travelerCount, pois }) : null)
+    : undefined;
 
   // 城际交通方案：
   //  - AI 规划：归属地 → 第一个目的地城市
@@ -1038,7 +1051,7 @@ export default function UserApp({
 
         <TripChecklist scope={checklistScope} />
         <TripJournal scope={checklistScope} />
-        <TripReservations scope={checklistScope} />
+        <TripReservations scope={checklistScope} manualReview={manualReview} />
         <MyShares key={"my-shares:" + user.id} />
         <TripExpenses scope={checklistScope} />
         {view === "ai" && <RouteSnapshots key={user.id} userId={user.id} itinerary={aiItinerary} version={aiRoute.version} />}
@@ -1195,7 +1208,10 @@ export default function UserApp({
                   days={days}
                   stops={manualStops}
                   setStops={setManualStops}
-                  onApplyItinerary={setManualItinerary}
+                  onApplyItinerary={next => {
+                    setManualItinerary(next);
+                    setManualReviewScopeKey(scopeKey);
+                  }}
                   onOptimize={handleOptimizeFromManual}
                   onReset={handleReset}
                   running={running}

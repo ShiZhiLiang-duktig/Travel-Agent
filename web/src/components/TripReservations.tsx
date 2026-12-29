@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import type { ItineraryView } from "../api";
+import ReservationReview from "./ReservationReview";
 import type { ChecklistScope } from "../trip-checklist";
 import {
   orderedReservations, readReservations, reservationLabels, reservationStates, RESERVATION_LIMIT,
@@ -6,16 +8,16 @@ import {
   type ReservationState,
 } from "../trip-reservations";
 
-export default function TripReservations({ scope }: { scope: ChecklistScope | null }) {
+export default function TripReservations({ scope, manualReview }: { scope: ChecklistScope | null; manualReview?: ItineraryView | null }) {
   return <section className="glass trip-checklist trip-reservations" aria-label="旅行预约事项">
     <h3>旅行预约事项</h3>
-    {scope ? <Planner key={scope.key} scope={scope} /> : <p>选好目的地和日期后，可登记景点、酒店、车次或餐厅的预约计划。</p>}
+    {scope ? <Planner key={scope.key} scope={scope} manualReview={manualReview} /> : <p>选好目的地和日期后，可登记景点、酒店、车次或餐厅的预约计划。</p>}
   </section>;
 }
 
 const blank = (scope: ChecklistScope): ReservationDraft => ({ title: "", date: scope.start, time: "", state: "pending" });
 
-function Planner({ scope }: { scope: ChecklistScope }) {
+function Planner({ scope, manualReview }: { scope: ChecklistScope; manualReview?: ItineraryView | null }) {
   const [entries, setEntries] = useState(() => readReservations(scope));
   const [draft, setDraft] = useState(() => blank(scope));
   const [editing, setEditing] = useState<number | null>(null);
@@ -40,6 +42,17 @@ function Planner({ scope }: { scope: ChecklistScope }) {
     return true;
   }
 
+  const canEdit = editing === null && draft.title === "" && draft.date === scope.start && draft.time === "" && draft.state === "pending";
+  function edit(item: Reservation, focus = false) {
+    if (!canEdit) return;
+    setEditing(item.id); setDraft({ title: item.title, date: item.date, time: item.time, state: item.state }); setError(""); setMessage("");
+    if (focus) document.getElementById(id + "-title")?.focus();
+  }
+  function refresh() {
+    if (!canEdit) return;
+    const fresh = readReservations(scope);
+    setEntries(fresh); setConflict(false); setError(""); setMessage("");
+  }
   const visible = orderedReservations(entries ?? [], pendingOnly);
   return <>
     <p>{scope.cities.join("、")} · {scope.start} 至 {scope.end}</p>
@@ -93,16 +106,16 @@ function Planner({ scope }: { scope: ChecklistScope }) {
             <span>{item.date} · {item.time || "时间未定"} · {reservationLabels[item.state]}</span>
           </div>
           <div className="reservation-actions">
-            <button type="button" className="btn-ghost" aria-label={"编辑预约：" + item.title} disabled={editing !== null || draft.title !== "" || draft.date !== scope.start || draft.time !== "" || draft.state !== "pending"}
-              onClick={() => {
-                setEditing(item.id); setDraft({ title: item.title, date: item.date, time: item.time, state: item.state }); setError(""); setMessage("");
-              }}>编辑</button>
+            <button type="button" className="btn-ghost" aria-label={"编辑预约：" + item.title} disabled={!canEdit}
+              onClick={() => edit(item)}>编辑</button>
             <button type="button" className="btn-ghost" aria-label={"删除预约：" + item.title} disabled={editing !== null}
               onClick={() => { if (save(entries.filter(other => other.id !== item.id))) setMessage("已删除预约事项登记（不会取消真实预约）。"); }}>删除</button>
           </div>
         </li>
       ))}</ul> : <p>{entries.length ? "没有待预约事项。" : "还没有预约事项登记。"}</p>}
-      {editing === null && (draft.title !== "" || draft.date !== scope.start || draft.time !== "" || draft.state !== "pending") && <p>保存或清空当前输入后，再编辑已有事项。</p>}
+      {editing === null && !canEdit && <p>保存或清空当前输入后，再编辑已有事项。</p>}
+      {manualReview !== undefined && <ReservationReview scope={scope} itinerary={manualReview} entries={entries}
+        canEdit={canEdit} onEdit={item => edit(item, true)} onRefresh={refresh} />}
     </>}
   </>;
 }

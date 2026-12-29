@@ -3816,3 +3816,9 @@ body {
 .reservation-summary { display: flex; flex: 1 1 12rem; flex-direction: column; gap: 4px; overflow-wrap: anywhere; min-width: 0; }
 .reservation-summary span { font-size: .875rem; color: var(--text-2); }
 @media (max-width: 480px) { .reservation-form { grid-template-columns: minmax(0, 1fr); } }
+
+.reservation-review { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 16px; overflow-wrap: anywhere; }
+.reservation-review h4, .reservation-review h5 { margin: 10px 0 8px; }
+.reservation-review select { max-width: 100%; min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: var(--text); }
+.reservation-review .reservation-actions { margin-bottom: 8px; }
+.reservation-review ul:not(.reservation-items) { padding-inline-start: 1.4rem; }
