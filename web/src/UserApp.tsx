@@ -56,6 +56,7 @@ import IntercityPanel from "./components/IntercityPanel";
 import ProfileModal from "./components/ProfileModal";
 import PreferencePanel from "./components/PreferencePanel";
 import ManualRoute from "./components/ManualRoute";
+import ManualEffortCheck from "./components/ManualEffortCheck";
 import MapView from "./components/MapView";
 import WeatherForecastView from "./components/WeatherForecast";
 import MetricsStrip from "./components/MetricsStrip";
@@ -1218,6 +1219,8 @@ export default function UserApp({
                   pois={pois}
                   travelers={travelerCount}
                 />
+
+                <ManualEffortCheck key={user.id} stops={manualStops} start={startDate} end={endDate} />
 
                 {/* 手动路线：选完路线后才出现城际交通，目的地 = 路线第一站 */}
                 {dataSource === "online" && fromCity && !orderedManualStops.length && (
