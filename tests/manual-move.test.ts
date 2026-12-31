@@ -1,0 +1,57 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import type { ManualStop } from "../web/src/api.js";
+import { tripChecklistScope } from "../web/src/trip-checklist.js";
+import { buildManualItinerary } from "../web/src/route-utils.js";
+import { manualMoveKey, movableRoute, moveStopToDay, movePreview, sameMoveBookings } from "../web/src/manual-move.js";
+import type { Reservation } from "../web/src/trip-reservations.js";
+const scope = tripChecklistScope(31,["苏州"],"2026-12-31","2027-01-01")!;
+const options = { travelers: 1, pois: [] };
+const stop = (id:string,day:number,order:number,walking:number,extras:Partial<ManualStop>={}):ManualStop =>
+  ({id,name:id,city:"苏州",day,order,lat:31,lng:121,walking_minutes:walking,stairs:3,visit_minutes:60,...extras});
+const route = [stop("A",1,0,20),stop("B",1,1,20),stop("C",2,2,5)];
+const reservation=(id:number,date:string,time:string,state:Reservation["state"]="booked"):Reservation=>({id,date,time,title:"预约"+id,state});
+const entries=[reservation(1,scope.start,"10:30"),reservation(2,scope.end,"10:30"),reservation(3,scope.end,""),reservation(4,scope.end,"10:30","pending"),reservation(5,scope.start,"10:30","cancelled")];
+const limits={walking:30,stairs:8};const build=(stops:ManualStop[])=>buildManualItinerary(stops,"苏州",2,options);
+test("移站试排跨年：末尾移站仅改变目标地点，估算40→20及5→25，预约命中改变但日期与原记录不变",()=>{
+  const original=JSON.stringify([route,entries]);
+  const report=movePreview(scope,route,"B",2,limits,entries,build(route),"苏州",options)!;
+  assert.deepEqual(report.candidate.map(s=>[s.id,s.day,s.order]),[["A",1,0],["C",2,2],["B",2,3]]);
+  assert.deepEqual(report.affected.map(d=>[d.date,d.before.walking.total,d.after.walking.total,d.before.walking.state,d.after.walking.state]),[[scope.start,40,20,"over","within-estimate"],[scope.end,5,25,"within-estimate","within-estimate"]]);
+  assert.deepEqual(report.affected[0].before.contributions.map(c=>c.stop.id),["A","B"]);
+  assert.deepEqual(report.affected[1].after.contributions.map(c=>c.stop.id),["C","B"]);
+  const hits=(d:typeof report.affected[number])=>d.bookings.map(b=>[b.old.reservation.id,b.old.hits.map(h=>h.item.poi),b.current.hits.map(h=>h.item.poi),b.changed]);
+  assert.deepEqual(hits(report.affected[0]),[[1,["B"],[],true]]);
+  assert.deepEqual(hits(report.affected[1]),[[2,[],["B"],true],[3,[],[],false]]);
+  assert.equal(report.affected[1].bookings[1].current.timed,false);
+  assert.equal(JSON.stringify([route,entries]),original);
+  assert.equal(tripChecklistScope(scope.userId,report.candidate.map(s=>s.city!),scope.start,scope.end)!.key,scope.key);
+});
+test("移站试排拒绝重复ID、无效分天、同日、无日期和未知地点；移空一天及未知估算仍显式保留",()=>{
+  assert.equal(moveStopToDay([...route,route[1]],2,"B",2),null);
+  assert.equal(movableRoute([stop("wrong",3,0,5)],2),false);
+  assert.equal(moveStopToDay(route,2,"B",1),null);assert.equal(moveStopToDay(route,2,"missing",2),null);
+  assert.equal(moveStopToDay(route,2,"B",2.5),null);
+  const high=[stop("X",1,Number.MAX_SAFE_INTEGER,20),stop("Y",2,Number.MAX_SAFE_INTEGER-1,5)];
+  const compact=moveStopToDay(high,2,"X",2)!;
+  assert.deepEqual(compact.map(s=>[s.id,s.order]),[["Y",0],["X",1]]);
+  assert.equal(movableRoute(compact,2),true);assert.equal(moveStopToDay(route,1,"B",2),null);
+  const unknown=[stop("A",1,0,20),stop("online-B",2,1,15,{stairs:0})];
+  const report=movePreview(scope,unknown,"A",2,limits,[],build(unknown),"苏州",options)!;
+  assert.equal(report.affected[0].after.walking.state,"empty");
+  assert.deepEqual(report.affected[1].after.walking,{total:20,known:1,unknown:1,limit:30,state:"unknown"});
+  assert.equal(report.affected[1].after.stairs.state,"unknown");
+  assert.equal(report.affected[0].newReview.visits.length,0);assert.equal(report.affected[0].bookings.length,0);
+});
+test("试排应用必须复核账号/日期/来源/完整草稿指纹与保存预约快照；读取错误不当作空",()=>{
+  const key=manualMoveKey(scope,"local",route,"苏州",1,build(route));
+  assert.notEqual(key,manualMoveKey({...scope,key:"different-account"},"local",route,"苏州",1,build(route)));
+  const shifted=tripChecklistScope(31,["苏州"],"2027-01-01","2027-01-02")!;
+  assert.notEqual(key,manualMoveKey(shifted,"local",route,"苏州",1,build(route)));
+  assert.notEqual(key,manualMoveKey(scope,"online",route,"苏州",1,build(route)));
+  assert.notEqual(key,manualMoveKey(scope,"local",route.map(s=>({...s,lat:32})),"苏州",1,build(route)));
+  assert.notEqual(key,manualMoveKey(scope,"local",route.slice().reverse(),"苏州",1,build(route)));
+  assert.equal(sameMoveBookings(entries,entries.map(e=>({...e}))),true);
+  assert.equal(sameMoveBookings(entries,null),false);assert.equal(sameMoveBookings([],null),false);
+  assert.equal(sameMoveBookings(entries,entries.map(e=>({...e,time:"11:00"}))),false);assert.equal(sameMoveBookings(entries,[]),false);
+});

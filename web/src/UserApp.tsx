@@ -57,6 +57,10 @@ import ProfileModal from "./components/ProfileModal";
 import PreferencePanel from "./components/PreferencePanel";
 import ManualRoute from "./components/ManualRoute";
 import ManualEffortCheck from "./components/ManualEffortCheck";
+import ManualMovePreview from "./components/ManualMovePreview";
+import { manualMoveKey, sameMoveBookings } from "./manual-move";
+import { effortDates } from "./manual-effort";
+import { readReservations } from "./trip-reservations";
 import MapView from "./components/MapView";
 import WeatherForecastView from "./components/WeatherForecast";
 import MetricsStrip from "./components/MetricsStrip";
@@ -211,6 +215,8 @@ export default function UserApp({
   const [manualStops, setManualStops] = useState<ManualStop[]>(restored?.manualStops || []);
   const [manualItinerary, setManualItinerary] = useState<ItineraryView | null>(null);
   const [manualReviewScopeKey, setManualReviewScopeKey] = useState<string | null>(null);
+  const [manualMoveAppliedKey, setManualMoveAppliedKey] = useState<string | null>(null);
+  const [reservationRevision, setReservationRevision] = useState(0);
 
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<StreamEvent[]>([]);
@@ -457,6 +463,18 @@ export default function UserApp({
         manualItinerary && manualReviewScopeKey === scopeKey
           ? buildManualItinerary(manualStops, cityLabel, days, { travelers: travelerCount, pois }) : null)
     : undefined;
+
+  // Unlike the auto-updating timeline, a move preview requires an explicitly
+  // applied baseline for the exact draft, source, dates and displayed estimates.
+  const manualMoveProjection = view === "manual" && checklistScope &&
+    effortDates(startDate, endDate).length >= 2 && manualStops.length
+    ? buildManualItinerary(manualStops, cityLabel, days, { travelers: travelerCount, pois }) : null;
+  const manualMoveContext = manualMoveKey(checklistScope, dataSource, manualStops, cityLabel, travelerCount, manualMoveProjection);
+  useEffect(() => {
+    setManualMoveAppliedKey(old => old === manualMoveContext ? old : null);
+  }, [manualMoveContext]);
+  const manualMoveBaseline = manualMoveProjection && manualMoveAppliedKey === manualMoveContext && manualReview
+    ? manualReview : null;
 
   // 城际交通方案：
   //  - AI 规划：归属地 → 第一个目的地城市
@@ -1052,7 +1070,8 @@ export default function UserApp({
 
         <TripChecklist scope={checklistScope} />
         <TripJournal scope={checklistScope} />
-        <TripReservations scope={checklistScope} manualReview={manualReview} />
+        <TripReservations scope={checklistScope} manualReview={manualReview}
+          onSavedChange={() => setReservationRevision(value => value + 1)} />
         <MyShares key={"my-shares:" + user.id} />
         <TripExpenses scope={checklistScope} />
         {view === "ai" && <RouteSnapshots key={user.id} userId={user.id} itinerary={aiItinerary} version={aiRoute.version} />}
@@ -1212,6 +1231,7 @@ export default function UserApp({
                   onApplyItinerary={next => {
                     setManualItinerary(next);
                     setManualReviewScopeKey(scopeKey);
+                    setManualMoveAppliedKey(manualMoveContext);
                   }}
                   onOptimize={handleOptimizeFromManual}
                   onReset={handleReset}
@@ -1221,6 +1241,25 @@ export default function UserApp({
                 />
 
                 <ManualEffortCheck key={user.id} stops={manualStops} start={startDate} end={endDate} />
+                <ManualMovePreview key={user.id} scope={checklistScope} stops={manualStops}
+                  applied={manualMoveBaseline} contextKey={manualMoveContext} blocked={running || !!proposal}
+                  city={cityLabel} travelers={travelerCount} pois={pois} bookingRevision={reservationRevision}
+                  onApply={(candidate, context, bookings) => {
+                    if (!checklistScope || !manualMoveBaseline || context !== manualMoveContext ||
+                      running || abortRef.current || proposal || view !== "manual")
+                      return "路线或规划状态已变化，请重新试排。";
+                    if (!sameMoveBookings(bookings, readReservations(checklistScope)))
+                      return "预约记录已变化或无法读取，请重新试排。";
+                    const nextSession = { ...sessionRef.current, manualStops: candidate };
+                    if (!saveSession(nextSession, user.id))
+                      return "浏览器未能保存草稿，旧路线和试排均保留；请检查存储后重试。";
+                    sessionRef.current = nextSession;
+                    setManualItinerary(null);
+                    setManualReviewScopeKey(null);
+                    setManualMoveAppliedKey(null);
+                    setManualStops(candidate);
+                    return "";
+                  }} />
 
                 {/* 手动路线：选完路线后才出现城际交通，目的地 = 路线第一站 */}
                 {dataSource === "online" && fromCity && !orderedManualStops.length && (

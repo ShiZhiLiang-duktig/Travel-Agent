@@ -8,16 +8,16 @@ import {
   type ReservationState,
 } from "../trip-reservations";
 
-export default function TripReservations({ scope, manualReview }: { scope: ChecklistScope | null; manualReview?: ItineraryView | null }) {
+export default function TripReservations({ scope, manualReview, onSavedChange }: { scope: ChecklistScope | null; manualReview?: ItineraryView | null; onSavedChange?: () => void }) {
   return <section className="glass trip-checklist trip-reservations" aria-label="旅行预约事项">
     <h3>旅行预约事项</h3>
-    {scope ? <Planner key={scope.key} scope={scope} manualReview={manualReview} /> : <p>选好目的地和日期后，可登记景点、酒店、车次或餐厅的预约计划。</p>}
+    {scope ? <Planner key={scope.key} scope={scope} manualReview={manualReview} onSavedChange={onSavedChange} /> : <p>选好目的地和日期后，可登记景点、酒店、车次或餐厅的预约计划。</p>}
   </section>;
 }
 
 const blank = (scope: ChecklistScope): ReservationDraft => ({ title: "", date: scope.start, time: "", state: "pending" });
 
-function Planner({ scope, manualReview }: { scope: ChecklistScope; manualReview?: ItineraryView | null }) {
+function Planner({ scope, manualReview, onSavedChange }: { scope: ChecklistScope; manualReview?: ItineraryView | null; onSavedChange?: () => void }) {
   const [entries, setEntries] = useState(() => readReservations(scope));
   const [draft, setDraft] = useState(() => blank(scope));
   const [editing, setEditing] = useState<number | null>(null);
@@ -38,7 +38,7 @@ function Planner({ scope, manualReview }: { scope: ChecklistScope; manualReview?
         : "浏览器未能保存，原记录和当前输入都保留，可重试。");
       return false;
     }
-    setConflict(false); setEntries(next); setError("");
+    setConflict(false); setEntries(next); setError(""); onSavedChange?.();
     return true;
   }
 

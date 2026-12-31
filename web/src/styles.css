@@ -3833,3 +3833,6 @@ body {
 .effort-items li { flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 0; }
 .effort-items span { font-size: .875rem; color: var(--text-2); }
 @media (max-width: 480px) { .manual-effort-form { grid-template-columns: minmax(0, 1fr); } }
+
+.manual-move .manual-effort-form select { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: var(--text); }
+.manual-move .effort-day p { overflow-wrap: anywhere; }
