@@ -58,6 +58,8 @@ import PreferencePanel from "./components/PreferencePanel";
 import ManualRoute from "./components/ManualRoute";
 import ManualEffortCheck from "./components/ManualEffortCheck";
 import ManualMovePreview from "./components/ManualMovePreview";
+import ManualContingency from "./components/ManualContingency";
+import { contingencyContext, previewContingency, readContingencies, sameContingencies } from "./manual-contingency";
 import { manualMoveKey, sameMoveBookings } from "./manual-move";
 import { effortDates } from "./manual-effort";
 import { readReservations } from "./trip-reservations";
@@ -1258,6 +1260,31 @@ export default function UserApp({
                     setManualReviewScopeKey(null);
                     setManualMoveAppliedKey(null);
                     setManualStops(candidate);
+                    return "";
+                  }} />
+
+                <ManualContingency key={user.id + ":" + dataSource + ":" + (scopeKey ?? "unspecified")}
+                  scope={checklistScope} source={dataSource} stops={manualStops} blocked={running || !!proposal}
+                  onApply={(plan, catalog, context, expected) => {
+                    if (!checklistScope || dataSource !== "local" || view !== "manual" ||
+                        running || abortRef.current || proposal ||
+                        context !== contingencyContext(checklistScope, manualStops, dataSource))
+                      return "路线、日期或规划已变化，请重新预览。";
+                    if (!sameContingencies(expected, readContingencies(checklistScope)))
+                      return "备选清单已变化，请重新预览。";
+                    const result = previewContingency(checklistScope, manualStops, catalog, plan);
+                    if (!result) return "原地点或备选已不适用，请重新选择。";
+                    const saved = loadSession(user.id);
+                    if (!saved || JSON.stringify(saved) !== JSON.stringify(sessionRef.current))
+                      return "已保存草稿与当前页面不同，请核对或刷新草稿后重新预览。";
+                    const nextSession = { ...sessionRef.current, manualStops: result.candidate };
+                    if (!saveSession(nextSession, user.id))
+                      return "浏览器未能保存草稿，旧路线和预览保留，请重试。";
+                    sessionRef.current = nextSession;
+                    setManualItinerary(null);
+                    setManualReviewScopeKey(null);
+                    setManualMoveAppliedKey(null);
+                    setManualStops(result.candidate);
                     return "";
                   }} />
 

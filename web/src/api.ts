@@ -275,6 +275,15 @@ export async function fetchPois(
   return (j.pois as PoiSnapshot[]) || [];
 }
 
+/** A contingency choice must not mistake an error or malformed response for an empty catalog. */
+export async function fetchContingencyPois(city: string): Promise<PoiSnapshot[]> {
+  const r = await apiFetch(`${BASE}/api/pois?city=${encodeURIComponent(city)}&source=local`, { cache: "no-store" });
+  if (!r.ok) throw new Error("地点目录读取失败");
+  const j = await r.json();
+  if (j?.source !== "local" || !Array.isArray(j?.pois)) throw new Error("地点目录响应无效");
+  return j.pois;
+}
+
 /** 地图内 POI 搜索：返回与 /api/pois 相同结构（含营业时间 / 人均 / 地址） */
 export async function searchPois(
   q: string,

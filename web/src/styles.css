@@ -3836,3 +3836,7 @@ body {
 
 .manual-move .manual-effort-form select { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: var(--text); }
 .manual-move .effort-day p { overflow-wrap: anywhere; }
+
+.manual-contingency { overflow-wrap: anywhere; min-width: 0; }
+.manual-contingency .reservation-actions { min-width: 0; }
+.manual-contingency select { width: 100%; }
