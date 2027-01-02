@@ -39,6 +39,7 @@ import {
   buildPreferenceRequirement,
   buildManualRouteRequirement,
   buildManualItinerary,
+  type ManualProjection,
   estimateTravelerCount,
   reorderStopsByItinerary,
   optimizeStopsLocally,
@@ -62,7 +63,7 @@ import ManualContingency from "./components/ManualContingency";
 import { contingencyContext, previewContingency, readContingencies, sameContingencies } from "./manual-contingency";
 import { manualMoveKey, sameMoveBookings } from "./manual-move";
 import { effortDates } from "./manual-effort";
-import { readReservations } from "./trip-reservations";
+import { readReservations, reservationChoices } from "./trip-reservations";
 import MapView from "./components/MapView";
 import WeatherForecastView from "./components/WeatherForecast";
 import MetricsStrip from "./components/MetricsStrip";
@@ -78,7 +79,7 @@ import BudgetPanel from "./components/BudgetPanel";
 import TripChecklist from "./components/TripChecklist";
 import TripJournal from "./components/TripJournal";
 import TripReservations from "./components/TripReservations";
-import { currentReviewItinerary } from "./reservation-review";
+import { currentReviewItinerary, currentReservationProjection } from "./reservation-review";
 import MyShares from "./components/MyShares";
 import TripExpenses from "./components/TripExpenses";
 import RouteSnapshots from "./components/RouteSnapshots";
@@ -216,6 +217,7 @@ export default function UserApp({
   // 手动路线状态
   const [manualStops, setManualStops] = useState<ManualStop[]>(restored?.manualStops || []);
   const [manualItinerary, setManualItinerary] = useState<ItineraryView | null>(null);
+  const [appliedReservation, setAppliedReservation] = useState<{key: string; projection: ManualProjection} | null>(null);
   const [manualReviewScopeKey, setManualReviewScopeKey] = useState<string | null>(null);
   const [manualMoveAppliedKey, setManualMoveAppliedKey] = useState<string | null>(null);
   const [reservationRevision, setReservationRevision] = useState(0);
@@ -460,11 +462,26 @@ export default function UserApp({
   // items behind; compare against current local inputs before showing any cues.
   const scopeKey = checklistScope?.key ?? null;
   useEffect(() => { setManualReviewScopeKey(old => old === scopeKey ? old : null); }, [scopeKey]);
-  const manualReview = view === "manual"
+  const legacyManualReview = view === "manual"
     ? currentReviewItinerary(checklistScope, manualReviewScopeKey, manualItinerary,
         manualItinerary && manualReviewScopeKey === scopeKey
           ? buildManualItinerary(manualStops, cityLabel, days, { travelers: travelerCount, pois }) : null)
     : undefined;
+  const reservationStops = view === "manual" && checklistScope
+    ? reservationChoices(checklistScope, dataSource, manualStops) : [];
+  const reservationContext = JSON.stringify([scopeKey, dataSource, view, manualStops, travelerCount,
+    cityLabel, days, pois]);
+  useEffect(() => {
+    setAppliedReservation(old => old?.key === reservationContext ? old : null);
+  }, [reservationContext]);
+  // The generic review still works for unlinked online entries. Local reviews
+  // require reapplication of the exact draft, even if the same display text remains.
+  const appliedReservationProjection = view === "manual" && dataSource === "local" && legacyManualReview
+    ? currentReservationProjection(appliedReservation, reservationContext, legacyManualReview) : null;
+  const manualReview = view === "manual" && dataSource === "local"
+    ? (appliedReservationProjection?.itinerary ?? null) : legacyManualReview;
+  const reservationVisits = appliedReservationProjection &&
+    reservationStops.length === manualStops.length ? appliedReservationProjection.visits : null;
 
   // Unlike the auto-updating timeline, a move preview requires an explicitly
   // applied baseline for the exact draft, source, dates and displayed estimates.
@@ -1072,7 +1089,7 @@ export default function UserApp({
 
         <TripChecklist scope={checklistScope} />
         <TripJournal scope={checklistScope} />
-        <TripReservations scope={checklistScope} manualReview={manualReview}
+        <TripReservations scope={checklistScope} manualReview={manualReview} choices={reservationStops} visits={reservationVisits}
           onSavedChange={() => setReservationRevision(value => value + 1)} />
         <MyShares key={"my-shares:" + user.id} />
         <TripExpenses scope={checklistScope} />
@@ -1226,12 +1243,13 @@ export default function UserApp({
                 <WantedPlaces key={user.id + ":" + dataSource} userId={user.id} city={primaryCity}
                   source={dataSource} selectedIds={selectedStopIds} onAdd={poi => handleTogglePoi(poi, true)} />
                 <ManualRoute
-                  city={selectedCities.join("、")}
+                  city={cityLabel}
                   days={days}
                   stops={manualStops}
                   setStops={setManualStops}
                   onApplyItinerary={next => {
-                    setManualItinerary(next);
+                    setManualItinerary(next.itinerary);
+                    setAppliedReservation({ key: reservationContext, projection: next });
                     setManualReviewScopeKey(scopeKey);
                     setManualMoveAppliedKey(manualMoveContext);
                   }}

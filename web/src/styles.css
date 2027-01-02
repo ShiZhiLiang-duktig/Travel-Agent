@@ -3809,7 +3809,7 @@ body {
 /* Structured, private reservation planner */
 .reservation-form { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); align-items: center; gap: 8px; margin: 12px 0; }
 .reservation-form input, .reservation-form select { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: var(--text); }
-.reservation-form > .reservation-actions { grid-column: 1 / -1; }
+.reservation-form > .reservation-actions, .reservation-form > .reservation-link-note { grid-column: 1 / -1; }
 .reservation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .reservation-items { margin-top: 8px; }
 .reservation-items li { flex-wrap: wrap; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); }

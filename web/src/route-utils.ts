@@ -329,8 +329,13 @@ export function summarizeWeather(
   return `出行期间天气预报：${parts.join(" ")}。请据此合理安排室内外景点，雨雪天优先室内。`;
 }
 
+/** Private companion to the public itinerary: exact POI identity is captured
+ * during the same projection pass, never inferred from item name or time. */
+export type ManualVisit = { id: string; name: string; city: string | undefined; item: ItineraryItemView };
+export type ManualProjection = { itinerary: ItineraryView; visits: ManualVisit[] };
+
 /** 把手动 stops 生成本地 ItineraryView（前端分配时间，供行程卡 + 地图渲染） */
-export function buildManualItinerary(
+export function buildManualProjection(
   stops: ManualStop[],
   city: string,
   days: number,
@@ -338,7 +343,7 @@ export function buildManualItinerary(
     travelers?: number;
     pois?: PoiSnapshot[];
   } = {},
-): ItineraryView {
+): ManualProjection {
   const travelers = Math.max(1, Math.round(options.travelers ?? 1));
   const byDay = new Map<number, ManualStop[]>();
   stops.forEach((s) => {
@@ -346,6 +351,7 @@ export function buildManualItinerary(
     byDay.get(s.day)!.push(s);
   });
   const items: ItineraryItemView[] = [];
+  const visits: ManualVisit[] = [];
   let total = 0;
 
   for (let d = 1; d <= days; d++) {
@@ -363,7 +369,7 @@ export function buildManualItinerary(
       minutes += walking; // 段间步行
       const unitCost = resolveManualStopCost(s, options.pois);
       const itemCost = round2(unitCost * travelers);
-      items.push({
+      const item: ItineraryItemView = {
         day: d,
         start: `${pad(startH)}:${pad(startM)}`,
         end: `${pad(endH)}:${pad(endM)}`,
@@ -376,11 +382,18 @@ export function buildManualItinerary(
         cost: itemCost,
         is_backup: false,
         source: s.category || "手动",
-      });
+      };
+      items.push(item);
+      visits.push({ id: s.id, name: s.name, city: s.city, item });
       total += itemCost;
     });
   }
-  return { label: "手动路线", days, total_cost: round2(total), items };
+  return { itinerary: { label: "手动路线", days, total_cost: round2(total), items }, visits };
+}
+
+export function buildManualItinerary(stops: ManualStop[], city: string, days: number,
+  options: { travelers?: number; pois?: PoiSnapshot[] } = {}): ItineraryView {
+  return buildManualProjection(stops, city, days, options).itinerary;
 }
 
 /** 把手动 stops 转成地图打点用的 MapPoint（已有坐标，不依赖 coordMap） */

@@ -7,10 +7,11 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { Select } from "@douyinfe/semi-ui";
-import type { ManualStop, ItineraryView, PoiSnapshot } from "../api";
+import type { ManualStop, PoiSnapshot } from "../api";
 import {
   autoSortStops,
-  buildManualItinerary,
+  buildManualProjection,
+  type ManualProjection,
   resolveManualStopCost,
   routeDistanceKm,
 } from "../route-utils";
@@ -21,7 +22,7 @@ interface Props {
   days: number;
   stops: ManualStop[];
   setStops: (s: ManualStop[]) => void;
-  onApplyItinerary: (it: ItineraryView) => void;
+  onApplyItinerary: (it: ManualProjection) => void;
   onOptimize: (base?: ManualStop[]) => void;
   /** 清空：恢复页面默认状态（城市 / 日期 / 偏好 / 已选路线） */
   onReset: () => void;
@@ -169,7 +170,7 @@ export default function ManualRoute(p: Props) {
           className="btn-run"
           onClick={() =>
             p.onApplyItinerary(
-              buildManualItinerary(p.stops, p.city, p.days, {
+              buildManualProjection(p.stops, p.city, p.days, {
                 travelers,
                 pois: p.pois,
               }),

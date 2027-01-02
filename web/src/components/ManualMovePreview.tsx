@@ -113,7 +113,9 @@ export default function ManualMovePreview(p: Props) {
         {!!day.bookings.length ? <ul className="trip-checklist-items effort-items">
           {day.bookings.map(({old,current:next,changed})=><li key={old.reservation.id}>
             <strong>{old.reservation.title} · {old.reservation.time || "时间未定"}</strong>
-            <span>{changed ? "估算时段命中已变化，需复核" : "命中未变化"}：原 {matchText(old)} → 试排 {matchText(next)}</span>
+            {old.reservation.place
+              ? <span>已关联 {old.reservation.place.name}；试排仅比较时间，不判定关联景点。请应用后在预约核对中检查。</span>
+              : <span>{changed ? "估算时段命中已变化，需复核" : "命中未变化"}：原 {matchText(old)} → 试排 {matchText(next)}</span>}
           </li>)}
         </ul> : <p>当天无已保存的已预约事项。</p>}
       </section>)}
